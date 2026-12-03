@@ -208,7 +208,7 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: PullRequest,
   ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>> {
     return this.processStreamableRequest<ProgressResponse>('pull', {
-      name: request.model,
+      model: request.model,
       stream: request.stream,
       insecure: request.insecure,
     })
@@ -229,7 +229,7 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: PushRequest,
   ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>> {
     return this.processStreamableRequest<ProgressResponse>('push', {
-      name: request.model,
+      model: request.model,
       stream: request.stream,
       insecure: request.insecure,
     })
@@ -245,7 +245,7 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     await utils.del(
       this.fetch,
       `${this.config.host}/api/delete`,
-      { name: request.model },
+      { model: request.model },
       { headers: this.config.headers }
     )
     return { status: 'success' }
