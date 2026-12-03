@@ -28,7 +28,7 @@ export interface Options {
   num_keep: number
   seed: number
   num_predict: number
-  draft_num_predict: number
+  draft_num_predict?: number
   top_k: number
   top_p: number
   min_p: number
@@ -171,7 +171,7 @@ export interface ShowRequest {
   options?: Partial<Options>
 }
 
-export interface EmbedInput {
+export type EmbedInput = string | {
   text?: string
   image?: string
   audio?: string
@@ -179,7 +179,7 @@ export interface EmbedInput {
 
 export interface EmbedRequest {
   model: string
-  input: string | string[] | EmbedInput | EmbedInput[]
+  input: EmbedInput | EmbedInput[]
   truncate?: boolean
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
   dimensions?: number
