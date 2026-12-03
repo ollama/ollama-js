@@ -28,6 +28,7 @@ export interface Options {
   num_keep: number
   seed: number
   num_predict: number
+  draft_num_predict: number
   top_k: number
   top_p: number
   min_p: number
@@ -57,7 +58,7 @@ export interface GenerateRequest {
   format?: string | object
   images?: Uint8Array[] | string[]
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
-  think?: boolean | 'high' | 'medium' | 'low'
+  think?: boolean | 'high' | 'medium' | 'low' | 'max'
   logprobs?: boolean
   top_logprobs?: number
 
@@ -117,7 +118,7 @@ export interface ChatRequest {
   format?: string | object
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
   tools?: Tool[]
-  think?: boolean | 'high' | 'medium' | 'low'
+  think?: boolean | 'high' | 'medium' | 'low' | 'max'
   logprobs?: boolean
   top_logprobs?: number
 
@@ -147,6 +148,10 @@ export interface CreateRequest {
   parameters?: Record<string, unknown>
   messages?: Message[]
   adapters?: Record<string, string>
+  files?: Record<string, string>
+  renderer?: string
+  parser?: string
+  capabilities?: string[]
 }
 
 export interface DeleteRequest {
@@ -162,12 +167,19 @@ export interface ShowRequest {
   model: string
   system?: string
   template?: string
+  verbose?: boolean
   options?: Partial<Options>
+}
+
+export interface EmbedInput {
+  text?: string
+  image?: string
+  audio?: string
 }
 
 export interface EmbedRequest {
   model: string
-  input: string | string[]
+  input: string | string[] | EmbedInput | EmbedInput[]
   truncate?: boolean
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
   dimensions?: number
