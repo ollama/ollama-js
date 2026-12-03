@@ -271,6 +271,7 @@ export interface ModelDetails {
 
 export interface ShowResponse {
   license: string
+  licenses?: string[]
   modelfile: string
   parameters: string
   template: string
