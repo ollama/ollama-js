@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
@@ -191,15 +192,15 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
     return
   }
   const type = schema.type
-  if (!type || !Object.hasOwn(scalars, type)) {
+  if (!type || !Object.prototype.hasOwnProperty.call(scalars, type)) {
     throw new Error(
       `Add a response sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
     )
   }
+  const key = path[path.length - 1]
   const dateTime =
     type === 'string' &&
-    (schema.format === 'date-time' ||
-      ['created_at', 'modified_at'].includes(String(path.at(-1))))
+    (schema.format === 'date-time' || key === 'created_at' || key === 'modified_at')
   const scalarType =
     type === 'integer' || type === 'number'
       ? 'number'
@@ -263,20 +264,25 @@ function checkResponseTypes(
       : JSON.stringify(value)
     return `check<At<ResponseTypes[${JSON.stringify(name)}], [${keys.join(', ')}]>>(${argument})`
   })
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noImplicitAny: false,
-    noEmit: true,
-    skipLibCheck: true,
-    esModuleInterop: true,
-    target: ts.ScriptTarget.ES2022,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    module: ts.ModuleKind.ESNext,
+  const configPath = fileURLToPath(new URL('../tsconfig.json', import.meta.url))
+  const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile)
+  if (error) {
+    throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'))
+  }
+  const { options, errors } = ts.parseJsonConfigFileContent(
+    config,
+    ts.sys,
+    dirname(configPath),
+    { noEmit: true },
+    configPath,
+  )
+  if (errors.length > 0) {
+    throw new Error(ts.flattenDiagnosticMessageText(errors[0].messageText, '\n'))
   }
   const source = ts.createSourceFile(
     fileName,
     [...declarations, ...lines].join('\n'),
-    options.target!,
+    options.target ?? ts.ScriptTarget.ES5,
     true,
   )
   const host = ts.createCompilerHost(options)
@@ -310,6 +316,12 @@ function checkResponseTypes(
 }
 
 const specPath = process.env.OLLAMA_OPENAPI_SPEC
+if (process.env.CI && !specPath) {
+  throw new Error(
+    'Set OLLAMA_OPENAPI_SPEC in CI to the schema pinned in test/openapi-ref.',
+  )
+}
+
 describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
   // Locally, point OLLAMA_OPENAPI_SPEC at docs/openapi.yaml from test/openapi-ref.
   const spec: Spec = specPath && parse(readFileSync(specPath, 'utf8'))
@@ -354,9 +366,9 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
           const chunks: { done: boolean }[] = []
           for await (const chunk of result) chunks.push(chunk)
           expect(chunks.map((chunk) => chunk.done)).toEqual([false, true])
-          expect(chunks[part], field).toHaveProperty(path, value)
+          expect.soft(chunks[part], field).toHaveProperty(path, value)
         } else {
-          expect(result, field).toHaveProperty(path, value)
+          expect.soft(result, field).toHaveProperty(path, value)
         }
       }
     })
