@@ -239,14 +239,17 @@ it('samples nullable objects and their nested union fields', () => {
   ])
 })
 
-function checkResponseTypes(checks: { name: Case; sample: Sample }[]) {
+function checkResponseTypes(
+  checks: { name: Case; sample: Sample }[],
+  responseTypes = "import type { ResponseTypes } from './response-fields.test'",
+) {
   // Compile sample values against the return types of the public calls above, including
   // their stream overloads. Vitest transpiles this test without checking those types.
   const fileName = fileURLToPath(
     new URL('./response-fields.generated.ts', import.meta.url),
   )
   const declarations = [
-    "import type { ResponseTypes } from './response-fields.test'",
+    responseTypes,
     'type At<T, P> = P extends [infer K, ...infer Rest] ? At<Step<NonNullable<T>, K>, Rest> : Exclude<T, undefined>',
     'type Step<T, K> = K extends number ? T extends readonly (infer Item)[] ? Item : never : K extends keyof T ? T[K] : never',
     'declare function check<T>(value: T): void',
@@ -366,13 +369,15 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
     expect(checkResponseTypes(checks)).toEqual(knownTypeGaps)
   }, 15_000)
 
-  it('detects new and mistyped fields even when the client passes them through', () => {
+  it('reports missing and mistyped declarations', () => {
     const checks = [
       { name: 'list', sample: { path: ['models', 0, 'example_new_metric'], value: 37 } },
       { name: 'generate stream', sample: { path: ['example_new_metric'], value: 37 } },
       { name: 'generate stream', sample: { path: ['eval_count'], value: 'sample' } },
     ] satisfies Parameters<typeof checkResponseTypes>[0]
-    expect(checkResponseTypes(checks)).toEqual({
+    const responseTypes =
+      'type ResponseTypes = { list: { models: { name: string }[] }; "generate stream": { eval_count: number } }'
+    expect(checkResponseTypes(checks, responseTypes)).toEqual({
       list: { 'models[].example_new_metric': 'missing' },
       'generate stream': { example_new_metric: 'missing', eval_count: 'number' },
     })
