@@ -48,7 +48,6 @@ export type ResponseTypes = {
   [K in Case]: StreamChunk<Awaited<ReturnType<(typeof cases)[K]['call']>>>
 }
 
-// Existing declaration gaps. Update these entries when the public types are corrected.
 const knownTypeGaps: Record<Case, Record<string, string>> = {
   show: {
     'thinking.values[]': 'missing',
@@ -176,7 +175,6 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
     return
   }
   if (schema.type === 'object') {
-    // The OpenAPI show schema describes details as an opaque object.
     const value: Json =
       fieldName(path) === 'details'
         ? {
@@ -244,8 +242,6 @@ function checkResponseTypes(
   checks: { name: Case; sample: Sample }[],
   responseTypes = "import type { ResponseTypes } from './response-fields.test'",
 ) {
-  // Compile sample values against the return types of the public calls above, including
-  // their stream overloads. Vitest transpiles this test without checking those types.
   const fileName = fileURLToPath(
     new URL('./response-fields.generated.ts', import.meta.url),
   )
@@ -323,7 +319,6 @@ if (process.env.CI && !specPath) {
 }
 
 describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
-  // Locally, point OLLAMA_OPENAPI_SPEC at docs/openapi.yaml from test/openapi-ref.
   const spec: Spec = specPath && parse(readFileSync(specPath, 'utf8'))
   const names = Object.keys(cases) as Case[]
 
