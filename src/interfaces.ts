@@ -279,7 +279,7 @@ export interface ShowResponse {
   details: ModelDetails
   messages: Message[]
   modified_at: Date
-  model_info: Map<string, any>,
+  model_info: Record<string, unknown>,
   capabilities: string[],
   projector_info?: Map<string, any>
 }
