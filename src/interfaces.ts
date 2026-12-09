@@ -275,6 +275,13 @@ export interface ShowResponse {
   modelfile: string
   parameters: string
   template: string
+  template_source?: string
+  parser?: string
+  renderer?: string
+  thinking?: {
+    values: (boolean | string)[]
+    default: boolean | string
+  }
   system: string
   details: ModelDetails
   messages: Message[]

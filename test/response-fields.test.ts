@@ -50,12 +50,7 @@ export type ResponseTypes = {
 
 const knownTypeGaps: Record<Case, Record<string, string>> = {
   show: {
-    'thinking.values[]': 'missing',
-    'thinking.default': 'missing',
     modified_at: 'Date',
-    renderer: 'missing',
-    parser: 'missing',
-    template_source: 'missing',
     model_info: 'Map<string, any>',
   },
   list: {
