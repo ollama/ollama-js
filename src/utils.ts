@@ -319,6 +319,9 @@ export const parseJSON = async function* <T = unknown>(
     buffer = parts.pop() ?? ''
 
     for (const part of parts) {
+      if (part.trim() === '') {
+        continue
+      }
       try {
         yield JSON.parse(part)
       } catch (error) {
@@ -330,7 +333,7 @@ export const parseJSON = async function* <T = unknown>(
   // Flush any remaining bytes from incomplete multibyte sequences
   buffer += decoder.decode()
 
-  for (const part of buffer.split('\n').filter((p) => p !== '')) {
+  for (const part of buffer.split('\n').filter((p) => p.trim() !== '')) {
     try {
       yield JSON.parse(part)
     } catch (error) {
