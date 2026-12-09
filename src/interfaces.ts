@@ -57,7 +57,7 @@ export interface GenerateRequest {
   format?: string | object
   images?: Uint8Array[] | string[]
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
-  think?: boolean | 'high' | 'medium' | 'low'
+  think?: boolean | string
   logprobs?: boolean
   top_logprobs?: number
 
@@ -118,7 +118,7 @@ export interface ChatRequest {
   format?: string | object
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
   tools?: Tool[]
-  think?: boolean | 'high' | 'medium' | 'low'
+  think?: boolean | string
   logprobs?: boolean
   top_logprobs?: number
 
