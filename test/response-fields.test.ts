@@ -50,39 +50,23 @@ export type ResponseTypes = {
 
 const knownTypeGaps: Record<Case, Record<string, string>> = {
   show: {
-    'thinking.values[]': 'missing',
-    'thinking.default': 'missing',
     modified_at: 'Date',
-    renderer: 'missing',
-    parser: 'missing',
-    template_source: 'missing',
     model_info: 'Map<string, any>',
   },
   list: {
     'models[].modified_at': 'Date',
-    'models[].remote_model': 'missing',
-    'models[].remote_host': 'missing',
   },
   chat: {
     created_at: 'Date',
-    'message.tool_calls[].function.description': 'missing',
-    prompt_eval_cached_count: 'missing',
-    'logprobs[].bytes[]': 'missing',
-    'logprobs[].top_logprobs[].bytes[]': 'missing',
   },
   generate: {
     created_at: 'Date',
-    prompt_eval_cached_count: 'missing',
-    'logprobs[].bytes[]': 'missing',
-    'logprobs[].top_logprobs[].bytes[]': 'missing',
   },
   'chat stream': {
     created_at: 'Date',
-    'message.tool_calls[].function.description': 'missing',
   },
   'generate stream': {
     created_at: 'Date',
-    prompt_eval_cached_count: 'missing',
   },
 }
 
