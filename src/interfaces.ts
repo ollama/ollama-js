@@ -206,7 +206,6 @@ export interface GenerateResponse {
   prompt_eval_count: number
   prompt_eval_duration: number
   eval_count: number
-  eval_duration: number
   logprobs?: Logprob[]
 
   // Image generation response fields
