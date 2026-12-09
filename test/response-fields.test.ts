@@ -60,8 +60,6 @@ const knownTypeGaps: Record<Case, Record<string, string>> = {
   },
   list: {
     'models[].modified_at': 'Date',
-    'models[].remote_model': 'missing',
-    'models[].remote_host': 'missing',
   },
   chat: {
     created_at: 'Date',

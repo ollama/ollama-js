@@ -253,6 +253,8 @@ export interface ModelResponse {
   name: string
   modified_at: Date
   model: string
+  remote_model?: string
+  remote_host?: string
   size: number
   digest: string
   details: ModelDetails
