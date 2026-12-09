@@ -65,7 +65,6 @@ const knownTypeGaps: Record<Case, Record<string, string>> = {
   },
   chat: {
     created_at: 'Date',
-    'message.tool_calls[].function.description': 'missing',
     prompt_eval_cached_count: 'missing',
     'logprobs[].bytes[]': 'missing',
     'logprobs[].top_logprobs[].bytes[]': 'missing',
@@ -78,7 +77,6 @@ const knownTypeGaps: Record<Case, Record<string, string>> = {
   },
   'chat stream': {
     created_at: 'Date',
-    'message.tool_calls[].function.description': 'missing',
   },
   'generate stream': {
     created_at: 'Date',

@@ -81,6 +81,7 @@ export interface Message {
 export interface ToolCall {
   function: {
     name: string;
+    description?: string;
     arguments: {
       [key: string]: any;
     };
