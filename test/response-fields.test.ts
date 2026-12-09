@@ -55,7 +55,6 @@ const knownTypeGaps: Record<Case, Record<string, string>> = {
     renderer: 'missing',
     parser: 'missing',
     template_source: 'missing',
-    model_info: 'Map<string, any>',
   },
   list: {
     'models[].remote_model': 'missing',
