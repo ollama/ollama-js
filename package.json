@@ -45,7 +45,12 @@
     "unbuild": "^2.0.0",
     "yaml": "^2.9.1"
   },
-  "dependencies": {
+  "peerDependencies": {
     "whatwg-fetch": "^3.6.20"
+  },
+  "peerDependenciesMeta": {
+    "whatwg-fetch": {
+      "optional": true
+    }
   }
 }
