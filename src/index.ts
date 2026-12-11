@@ -1,4 +1,4 @@
-import { AbortableAsyncIterator } from './utils.js'
+import { AbortableAsyncIterator, stripDataUriPrefix } from './utils.js'
 
 import fs, { promises } from 'node:fs'
 import { resolve } from 'node:path'
@@ -21,8 +21,8 @@ export class Ollama extends OllamaBrowser {
     } catch {
       // continue
     }
-    // the string may be base64 encoded
-    return image
+    // the string may be base64 encoded, optionally as a data URI
+    return stripDataUriPrefix(image)
   }
 
   /**
