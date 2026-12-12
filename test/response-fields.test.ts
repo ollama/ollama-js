@@ -48,37 +48,6 @@ export type ResponseTypes = {
   [K in Case]: StreamChunk<Awaited<ReturnType<(typeof cases)[K]['call']>>>
 }
 
-const knownTypeGaps: Record<Case, Record<string, string>> = {
-  show: {
-    'thinking.values[]': 'missing',
-    'thinking.default': 'missing',
-    renderer: 'missing',
-    parser: 'missing',
-    template_source: 'missing',
-  },
-  list: {
-    'models[].remote_model': 'missing',
-    'models[].remote_host': 'missing',
-  },
-  chat: {
-    'message.tool_calls[].function.description': 'missing',
-    prompt_eval_cached_count: 'missing',
-    'logprobs[].bytes[]': 'missing',
-    'logprobs[].top_logprobs[].bytes[]': 'missing',
-  },
-  generate: {
-    prompt_eval_cached_count: 'missing',
-    'logprobs[].bytes[]': 'missing',
-    'logprobs[].top_logprobs[].bytes[]': 'missing',
-  },
-  'chat stream': {
-    'message.tool_calls[].function.description': 'missing',
-  },
-  'generate stream': {
-    prompt_eval_cached_count: 'missing',
-  },
-}
-
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type Path = (string | number)[]
 type Schema = {
@@ -366,7 +335,7 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
     const checks = names.flatMap((name) =>
       [...samples(spec, responseSchema(spec, name))].map((sample) => ({ name, sample })),
     )
-    expect(checkResponseTypes(checks)).toEqual(knownTypeGaps)
+    expect(checkResponseTypes(checks)).toEqual({})
   }, 15_000)
 
   it('reports missing and mistyped declarations', () => {
