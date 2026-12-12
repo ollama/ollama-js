@@ -58,7 +58,7 @@ export interface GenerateRequest {
   format?: string | object
   images?: Uint8Array[] | string[]
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
-  think?: boolean | 'high' | 'medium' | 'low' | 'max'
+  think?: boolean | string
   logprobs?: boolean
   top_logprobs?: number
 
@@ -82,6 +82,7 @@ export interface Message {
 export interface ToolCall {
   function: {
     name: string;
+    description?: string;
     arguments: {
       [key: string]: any;
     };
@@ -118,7 +119,7 @@ export interface ChatRequest {
   format?: string | object
   keep_alive?: string | number // a number (seconds) or a string with a duration unit suffix ("300ms", "1.5h", "2h45m", etc)
   tools?: Tool[]
-  think?: boolean | 'high' | 'medium' | 'low' | 'max'
+  think?: boolean | string
   logprobs?: boolean
   top_logprobs?: number
 
@@ -171,6 +172,7 @@ export interface ShowRequest {
   options?: Partial<Options>
 }
 
+/** For a multimodal input, provide text or a base64-encoded image or audio clip. */
 export type EmbedInput = string | {
   text?: string
   image?: string
@@ -199,6 +201,7 @@ export interface EmbeddingsRequest {
 export interface TokenLogprob {
   token: string
   logprob: number
+  bytes?: number[]
 }
 
 export interface Logprob extends TokenLogprob {
@@ -216,6 +219,7 @@ export interface GenerateResponse {
   total_duration: number
   load_duration: number
   prompt_eval_count: number
+  prompt_eval_cached_count?: number
   prompt_eval_duration: number
   eval_count: number
   eval_duration: number
@@ -236,6 +240,7 @@ export interface ChatResponse {
   total_duration: number
   load_duration: number
   prompt_eval_count: number
+  prompt_eval_cached_count?: number
   prompt_eval_duration: number
   eval_count: number
   eval_duration: number
@@ -265,6 +270,8 @@ export interface ModelResponse {
   name: string
   modified_at: Date
   model: string
+  remote_model?: string
+  remote_host?: string
   size: number
   digest: string
   details: ModelDetails
@@ -283,9 +290,17 @@ export interface ModelDetails {
 
 export interface ShowResponse {
   license: string
+  licenses?: string[]
   modelfile: string
   parameters: string
   template: string
+  template_source?: string
+  parser?: string
+  renderer?: string
+  thinking?: {
+    values: (boolean | string)[]
+    default: boolean | string
+  }
   system: string
   details: ModelDetails
   messages: Message[]
