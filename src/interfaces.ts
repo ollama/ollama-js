@@ -197,7 +197,7 @@ export interface Logprob extends TokenLogprob {
 
 export interface GenerateResponse {
   model: string
-  created_at: Date
+  created_at: string
   response?: string
   thinking?: string
   done: boolean
@@ -220,7 +220,7 @@ export interface GenerateResponse {
 
 export interface ChatResponse {
   model: string
-  created_at: Date
+  created_at: string
   message: Message
   done: boolean
   done_reason: string
@@ -255,14 +255,14 @@ export interface ProgressResponse {
 
 export interface ModelResponse {
   name: string
-  modified_at: Date
+  modified_at: string
   model: string
   remote_model?: string
   remote_host?: string
   size: number
   digest: string
   details: ModelDetails
-  expires_at: Date
+  expires_at: string
   size_vram: number
 }
 
@@ -291,10 +291,10 @@ export interface ShowResponse {
   system: string
   details: ModelDetails
   messages: Message[]
-  modified_at: Date
-  model_info: Map<string, any>,
+  modified_at: string
+  model_info: Record<string, unknown>,
   capabilities: string[],
-  projector_info?: Map<string, any>
+  projector_info?: Record<string, unknown>
 }
 
 export interface VersionResponse {

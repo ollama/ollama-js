@@ -87,7 +87,7 @@ describe('Ollama image generation request fields', () => {
   it('handles image generation response with image field', async () => {
     const mockResponse: GenerateResponse = {
       model: 'dummy-image',
-      created_at: new Date(),
+      created_at: '2026-01-02T03:04:05Z',
       done: true,
       done_reason: 'stop',
       context: [],
@@ -115,7 +115,7 @@ describe('Ollama image generation request fields', () => {
   it('handles streaming progress fields for image generation', async () => {
     const mockResponse: GenerateResponse = {
       model: 'dummy-image',
-      created_at: new Date(),
+      created_at: '2026-01-02T03:04:05Z',
       done: false,
       done_reason: '',
       context: [],
