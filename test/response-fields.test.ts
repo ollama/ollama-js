@@ -295,6 +295,14 @@ function checkResponseTypes(
   return gaps
 }
 
+// The Go server reports this field before it appears in the pinned OpenAPI spec.
+it('exposes the serving context length returned by show()', () => {
+  const gaps = checkResponseTypes([
+    { name: 'show', sample: { path: ['serving_context_length'], value: 16384, scalarType: 'number' } },
+  ])
+  expect(gaps).toEqual({})
+}, 15_000)
+
 const specPath = process.env.OLLAMA_OPENAPI_SPEC
 if (process.env.CI && !specPath) {
   throw new Error(

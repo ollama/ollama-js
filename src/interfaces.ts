@@ -291,6 +291,8 @@ export interface ShowResponse {
   system: string
   details: ModelDetails
   messages: Message[]
+  /** Local context limit for this request, when known before the model is loaded. */
+  serving_context_length?: number
   modified_at: Date
   model_info: Map<string, any>,
   capabilities: string[],
