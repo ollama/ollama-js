@@ -384,7 +384,7 @@ export const formatHost = (host: string): string => {
 
   let formattedHost = `${url.protocol}//${auth}${url.hostname}:${port}${url.pathname}`
   // remove trailing slashes
-  if (formattedHost.endsWith('/')) {
+  while (formattedHost.endsWith('/')) {
     formattedHost = formattedHost.slice(0, -1)
   }
 
