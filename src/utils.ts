@@ -200,7 +200,48 @@ const fetchWithHeaders = async (
     ...customHeaders,
   }
 
+  url = moveCredentialsToHeader(url, options.headers as Record<string, string>)
+
   return fetch(url, options)
+}
+
+/**
+ * fetch() refuses URLs with embedded credentials (`http://user:pass@host`), so strip them from
+ * the URL and send them as a Basic Authorization header unless the caller already set one.
+ * @param url {string} - The request URL
+ * @param headers {Record<string, string>} - The request headers, updated in place
+ * @returns {string} - The URL without credentials
+ */
+const moveCredentialsToHeader = (
+  url: string,
+  headers: Record<string, string>,
+): string => {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return url
+  }
+  if (!parsed.username && !parsed.password) {
+    return url
+  }
+
+  const hasAuthorization = Object.keys(headers).some(
+    (key) => key.toLowerCase() === 'authorization',
+  )
+  if (!hasAuthorization) {
+    const credentials = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`
+    const bytes = new TextEncoder().encode(credentials)
+    let binary = ''
+    for (const byte of bytes) {
+      binary += String.fromCharCode(byte)
+    }
+    headers['Authorization'] = `Basic ${btoa(binary)}`
+  }
+
+  parsed.username = ''
+  parsed.password = ''
+  return parsed.toString()
 }
 
 /**
