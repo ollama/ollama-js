@@ -184,6 +184,26 @@ describe('Ollama webSearch request fields', () => {
     })
   })
 
+  it('prefers max_results when both spellings are provided', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ results: [] }), { status: 200 }),
+    )
+    const client = new Ollama({ fetch: mockFetch })
+
+    await client.webSearch({
+      query: 'ollama',
+      maxResults: 5,
+      max_results: 10,
+    })
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    const [, options] = mockFetch.mock.calls[0]
+    expect(JSON.parse(options.body as string)).toEqual({
+      query: 'ollama',
+      max_results: 10,
+    })
+  })
+
   it('omits max_results when not provided', async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ results: [] }), { status: 200 }),
@@ -202,4 +222,3 @@ describe('Ollama webSearch request fields', () => {
     })
   })
 })
-
