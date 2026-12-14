@@ -57,6 +57,25 @@ describe('Ollama logprob request fields', () => {
   })
 })
 
+describe('Ollama.encodeImage', () => {
+  it('uses native base64 encoding when available', async () => {
+    const image = Object.assign(new Uint8Array([255, 0]), { toBase64: vi.fn(() => '/wA=') })
+    expect(await new Ollama().encodeImage(image)).toBe('/wA=')
+    expect(image.toBase64).toHaveBeenCalledOnce()
+  })
+
+  it('encodes large byte views without native base64 support', async () => {
+    const client = new Ollama()
+    const size = 3 * 64 * 1024
+    const bytes = Uint8Array.from({ length: size + 4 }, (_, i) => i)
+    for (const length of [0, size, size + 1, size + 2]) {
+      const view = bytes.subarray(1, 1 + length)
+      Object.defineProperty(view, 'toBase64', { value: undefined })
+      expect(await client.encodeImage(view)).toBe(Buffer.from(view).toString('base64'))
+    }
+  })
+})
+
 describe('Ollama image generation request fields', () => {
   it('forwards image generation parameters in generate requests', async () => {
     const client = new Ollama()
