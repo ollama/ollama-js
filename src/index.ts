@@ -44,6 +44,9 @@ export class Ollama extends OllamaBrowser {
     request: CreateRequest & { stream: true },
   ): Promise<AbortableAsyncIterator<ProgressResponse>>
   create(request: CreateRequest & { stream?: false }): Promise<ProgressResponse>
+  create(
+    request: CreateRequest,
+  ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>
 
   async create(
     request: CreateRequest,
@@ -54,11 +57,7 @@ export class Ollama extends OllamaBrowser {
       throw Error('Creating with a local path is not currently supported from ollama-js')
     }
 
-    if (request.stream) {
-      return super.create(request as CreateRequest & { stream: true })
-    } else {
-      return super.create(request as CreateRequest & { stream: false })
-    }
+    return super.create(request)
   }
 }
 

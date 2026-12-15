@@ -134,6 +134,9 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: GenerateRequest & { stream: true },
   ): Promise<AbortableAsyncIterator<GenerateResponse>>
   generate(request: GenerateRequest & { stream?: false }): Promise<GenerateResponse>
+  generate(
+    request: GenerateRequest,
+  ): Promise<GenerateResponse | AbortableAsyncIterator<GenerateResponse>>
   /**
    * Generates a response from a text prompt.
    * @param request {GenerateRequest} - The request object.
@@ -153,6 +156,9 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: ChatRequest & { stream: true },
   ): Promise<AbortableAsyncIterator<ChatResponse>>
   chat(request: ChatRequest & { stream?: false }): Promise<ChatResponse>
+  chat(
+    request: ChatRequest,
+  ): Promise<ChatResponse | AbortableAsyncIterator<ChatResponse>>
   /**
    * Chats with the model. The request object can contain messages with images that are either
    * Uint8Arrays or base64 encoded strings. The images will be base64 encoded before sending the
@@ -180,6 +186,9 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: CreateRequest & { stream: true },
   ): Promise<AbortableAsyncIterator<ProgressResponse>>
   create(request: CreateRequest & { stream?: false }): Promise<ProgressResponse>
+  create(
+    request: CreateRequest,
+  ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>
   /**
    * Creates a new model from a stream of data.
    * @param request {CreateRequest} - The request object.
@@ -197,6 +206,9 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: PullRequest & { stream: true },
   ): Promise<AbortableAsyncIterator<ProgressResponse>>
   pull(request: PullRequest & { stream?: false }): Promise<ProgressResponse>
+  pull(
+    request: PullRequest,
+  ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>
   /**
    * Pulls a model from the Ollama registry. The request object can contain a stream flag to indicate if the
    * response should be streamed.
@@ -218,6 +230,9 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: PushRequest & { stream: true },
   ): Promise<AbortableAsyncIterator<ProgressResponse>>
   push(request: PushRequest & { stream?: false }): Promise<ProgressResponse>
+  push(
+    request: PushRequest,
+  ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>
   /**
    * Pushes a model to the Ollama registry. The request object can contain a stream flag to indicate if the
    * response should be streamed.
