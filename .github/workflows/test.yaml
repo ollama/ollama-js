@@ -30,7 +30,19 @@ jobs:
       - run: npm ci
       - run: npm i -D @vitest/coverage-v8@^2.1.6
       - run: npm run lint
+      - name: Fetch the pinned Ollama response schema
+        run: |
+          ref=$(cat test/openapi-ref)
+          if [[ ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "test/openapi-ref must contain a full 40-character lowercase commit SHA." >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://raw.githubusercontent.com/ollama/ollama/$ref/docs/openapi.yaml" \
+            --output "$RUNNER_TEMP/ollama-openapi.yaml"
       - run: npm test -- --coverage
+        env:
+          OLLAMA_OPENAPI_SPEC: ${{ runner.temp }}/ollama-openapi.yaml
       - uses: actions/upload-artifact@v4
         with:
           name: vitest-results
