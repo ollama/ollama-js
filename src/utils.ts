@@ -292,17 +292,23 @@ export const del = async (
   return response
 }
 /**
- * Parses a ReadableStream of Uint8Array into JSON objects.
- * @param itr {ReadableStream<Uint8Array>} - The stream to parse
- * @returns {AsyncGenerator<T>} - The parsed JSON objects
+ * Reads chunks from a ReadableStream or an async iterable of Uint8Array.
+ * @param body {ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>} - The body to read
+ * @returns {AsyncGenerator<Uint8Array>} - The chunks
  */
-export const parseJSON = async function* <T = unknown>(
-  itr: ReadableStream<Uint8Array>,
-): AsyncGenerator<T> {
-  const decoder = new TextDecoder('utf-8')
-  let buffer = ''
+const readChunks = async function* (
+  body: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>,
+): AsyncGenerator<Uint8Array> {
+  // Some fetch implementations (e.g. node-fetch) return a Node.js stream as the
+  // body, which is async iterable but has no getReader()
+  if (typeof (body as ReadableStream<Uint8Array>).getReader !== 'function') {
+    for await (const chunk of body as AsyncIterable<Uint8Array>) {
+      yield chunk
+    }
+    return
+  }
 
-  const reader = itr.getReader()
+  const reader = (body as ReadableStream<Uint8Array>).getReader()
 
   while (true) {
     const { done, value: chunk } = await reader.read()
@@ -312,6 +318,22 @@ export const parseJSON = async function* <T = unknown>(
       break
     }
 
+    yield chunk
+  }
+}
+
+/**
+ * Parses a ReadableStream or async iterable of Uint8Array into JSON objects.
+ * @param itr {ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>} - The stream to parse
+ * @returns {AsyncGenerator<T>} - The parsed JSON objects
+ */
+export const parseJSON = async function* <T = unknown>(
+  itr: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>,
+): AsyncGenerator<T> {
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+
+  for await (const chunk of readChunks(itr)) {
     buffer += decoder.decode(chunk, { stream: true })
 
     const parts = buffer.split('\n')
