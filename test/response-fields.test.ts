@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
@@ -268,7 +268,7 @@ function checkResponseTypes(
   const host = ts.createCompilerHost(options)
   const getSourceFile = host.getSourceFile
   host.getSourceFile = (file, ...args) =>
-    file === fileName ? source : getSourceFile(file, ...args)
+    normalize(file) === fileName ? source : getSourceFile(file, ...args)
   const program = ts.createProgram([fileName], options, host)
   const checker = program.getTypeChecker()
   const gaps: Partial<Record<Case, Record<string, string>>> = {}
