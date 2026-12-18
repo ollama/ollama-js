@@ -135,8 +135,8 @@ function normalizeHeaders(headers?: HeadersInit | undefined): Record<string, str
     // If headers are in array format, convert them to an object
     return Object.fromEntries(headers)
   } else {
-    // Otherwise assume it's already a plain object
-    return headers || {}
+    // Otherwise assume it's a plain object; copy it so callers' objects are never mutated
+    return { ...(headers || {}) }
   }
 }
 

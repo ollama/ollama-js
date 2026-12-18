@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { Ollama } from '../src/browser'
 import { get, parseJSON } from '../src/utils'
 
 describe('get Function Header Tests', () => {
@@ -105,3 +106,70 @@ describe('parseJSON UTF-8 multibyte character handling', () => {
     expect(value?.text).toBe('использовать')
   })
 });
+
+
+describe('OLLAMA_API_KEY header isolation', () => {
+  const mockFetch = vi.fn()
+
+  beforeEach(() => {
+    vi.stubEnv('OLLAMA_API_KEY', 'secret-key')
+    mockFetch.mockReset()
+    mockFetch.mockImplementation(async () => new Response('{}', { status: 200 }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  const sentHeaders = (call: number) => mockFetch.mock.calls[call][1].headers
+
+  it('adds the API key for ollama.com without mutating the caller headers', async () => {
+    const callerHeaders = { 'X-Custom': 'value' }
+
+    await get(mockFetch, 'https://ollama.com/api/tags', { headers: callerHeaders })
+
+    expect(sentHeaders(0)['Authorization']).toBe('Bearer secret-key')
+    expect(callerHeaders).toEqual({ 'X-Custom': 'value' })
+  })
+
+  it('does not leak the API key when the caller reuses headers on another host', async () => {
+    const callerHeaders = { 'X-Custom': 'value' }
+
+    await get(mockFetch, 'https://ollama.com/api/tags', { headers: callerHeaders })
+    await get(mockFetch, 'http://other.internal:11434/api/tags', { headers: callerHeaders })
+
+    expect(sentHeaders(0)['Authorization']).toBe('Bearer secret-key')
+    expect(sentHeaders(1)['Authorization']).toBeUndefined()
+  })
+
+  it('does not leak the API key from webSearch to later local requests', async () => {
+    const callerHeaders = { 'X-Custom': 'value' }
+    const client = new Ollama({
+      host: 'http://other.internal:11434',
+      headers: callerHeaders,
+      fetch: mockFetch,
+    })
+
+    await client.webSearch({ query: 'ollama' })
+    await client.list()
+
+    expect(mockFetch.mock.calls[0][0]).toBe('https://ollama.com/api/web_search')
+    expect(sentHeaders(0)['Authorization']).toBe('Bearer secret-key')
+    expect(mockFetch.mock.calls[1][0]).toBe('http://other.internal:11434/api/tags')
+    expect(sentHeaders(1)['Authorization']).toBeUndefined()
+    expect(callerHeaders).toEqual({ 'X-Custom': 'value' })
+  })
+
+  it('respects a caller-supplied Authorization header, case-insensitively', async () => {
+    await get(mockFetch, 'https://ollama.com/api/tags', {
+      headers: { Authorization: 'Bearer mine' },
+    })
+    await get(mockFetch, 'https://ollama.com/api/tags', {
+      headers: { authorization: 'Bearer lower' },
+    })
+
+    expect(sentHeaders(0)['Authorization']).toBe('Bearer mine')
+    expect(sentHeaders(1)['Authorization']).toBeUndefined()
+    expect(sentHeaders(1)['authorization']).toBe('Bearer lower')
+  })
+})
