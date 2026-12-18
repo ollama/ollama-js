@@ -63,6 +63,14 @@ describe('formatHost Function Tests', () => {
     expect(formatHost(':56789/')).toBe('http://127.0.0.1:56789')
   })
 
+  it('should remove repeated trailing slashes without changing the base path', () => {
+    expect(formatHost('https://example.com/teams//ollama///')).toBe('https://example.com:443/teams//ollama')
+  })
+
+  it('should remove repeated trailing slashes from a host without a protocol', () => {
+    expect(formatHost('localhost:11434//')).toBe('http://localhost:11434')
+  })
+
   // Basic Auth Tests
   it('should preserve username in URL', () => {
     expect(formatHost('http://user@localhost:1234')).toBe('http://user@localhost:1234')
