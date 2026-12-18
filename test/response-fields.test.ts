@@ -8,6 +8,11 @@ import { Ollama as BrowserOllama } from '../src/browser'
 import { Ollama } from '../src/index'
 
 const model = 'example'
+const finalEvalCount = 37
+const clients = [
+  ['Node', Ollama],
+  ['browser', BrowserOllama],
+] as const
 const cases = {
   show: {
     route: '/api/show',
@@ -197,6 +202,9 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
 const mediaType = (name: Case) =>
   name.endsWith(' stream') ? 'application/x-ndjson' : 'application/json'
 
+const ndjson = (events: Json[]) =>
+  events.map((event) => `${JSON.stringify(event)}\n`).join('')
+
 function responseSchema(spec: Spec, name: Case): Schema {
   const { route, method } = cases[name]
   return spec.paths[route][method].responses['200'].content[mediaType(name)].schema
@@ -234,6 +242,7 @@ function checkResponseTypes(
     'type At<T, P> = P extends [infer K, ...infer Rest] ? At<Step<NonNullable<T>, K>, Rest> : Exclude<T, undefined>',
     'type Step<T, K> = K extends number ? T extends readonly (infer Item)[] ? Item : never : K extends keyof T ? T[K] : never',
     'declare function check<T>(value: T): void',
+    'declare function checkScalar<T, Scalar>(value: T, matches: 0 extends (1 & T) ? never : [T] extends [Scalar] ? true : never): void',
   ]
   const lines = checks.map(({ name, sample: { path, value, scalarType } }) => {
     const keys = path.map((key) =>
@@ -242,7 +251,12 @@ function checkResponseTypes(
     const argument = scalarType
       ? `${JSON.stringify(value)} as ${scalarType}`
       : JSON.stringify(value)
-    return `check<At<ResponseTypes[${JSON.stringify(name)}], [${keys.join(', ')}]>>(${argument})`
+    const responseType = `At<ResponseTypes[${JSON.stringify(name)}], [${keys.join(', ')}]>`
+    if (path.length === 1 && path[0] === 'eval_count' && scalarType === 'number') {
+      // The argument checks the schema type against the declaration. The flag checks the reverse.
+      return `checkScalar<${responseType}, ${scalarType}>(${argument}, true)`
+    }
+    return `check<${responseType}>(${argument})`
   })
   const configPath = fileURLToPath(new URL('../tsconfig.json', import.meta.url))
   const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile)
@@ -302,29 +316,47 @@ if (process.env.CI && !specPath) {
   )
 }
 
+describe.each(clients)('%s streaming failures', (_, Client) => {
+  it.each([
+    { name: 'an error record', tail: [{ error: 'generation interrupted' }], error: 'generation interrupted' },
+    { name: 'early EOF', tail: [], error: 'Did not receive done or success response in stream.' },
+  ])('rejects on $name after yielding output', async ({ tail, error }) => {
+    const first = { done: false, response: 'partial' }
+    const client = new Client({
+      host: 'http://ollama.test',
+      fetch: async () =>
+        new Response(ndjson([first, ...tail]), {
+          headers: { 'content-type': 'application/x-ndjson' },
+        }),
+    })
+    const response = await client.generate({ model, prompt: '', stream: true })
+    const stream = response[Symbol.asyncIterator]()
+    await expect(stream.next()).resolves.toEqual({ done: false, value: first })
+    await expect(stream.next()).rejects.toThrow(error)
+  })
+})
+
 describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
   const spec: Spec = specPath && parse(readFileSync(specPath, 'utf8'))
   const names = Object.keys(cases) as Case[]
 
-  describe.each([
-    ['Node', Ollama],
-    ['browser', BrowserOllama],
-  ] as const)('%s client', (_, Client) => {
+  describe.each(clients)('%s client', (_, Client) => {
     it.each(names)('preserves fields from %s', async (name) => {
       const { route, method, call } = cases[name]
       const contentType = mediaType(name)
       const stream = contentType === 'application/x-ndjson'
       for (const { path, value } of samples(spec, responseSchema(spec, name))) {
         const field = fieldName(path)
-        const part = field === 'done' && value === false ? 0 : 1
+        const intermediate =
+          (field === 'done' && value === false) ||
+          ['message', 'response', 'thinking'].includes(String(path[0]))
+        const part = intermediate ? 0 : 1
         const payload = path.reduceRight<Json>(
           (child, key) => (typeof key === 'number' ? [child] : { [key]: child }),
           value,
-        )
-        const events =
-          part === 0
-            ? [payload, { done: true }]
-            : [{ done: false }, { done: true, ...(payload as object) }]
+        ) as Record<string, Json>
+        const first = { ...(intermediate ? payload : {}), done: false }
+        const final = { eval_count: finalEvalCount, ...(intermediate ? {} : payload), done: true }
         const client = new Client({
           host: 'http://ollama.test',
           fetch: async (url, init) => {
@@ -333,9 +365,7 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
             if (route === '/api/chat' || route === '/api/generate') {
               expect(JSON.parse(String(init?.body)).stream).toBe(stream)
             }
-            const body = stream
-              ? events.map((event) => `${JSON.stringify(event)}\n`).join('')
-              : JSON.stringify(payload)
+            const body = stream ? ndjson([first, final]) : JSON.stringify(payload)
             return new Response(body, { headers: { 'content-type': contentType } })
           },
         })
@@ -345,6 +375,7 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
           const chunks: { done: boolean }[] = []
           for await (const chunk of result) chunks.push(chunk)
           expect(chunks.map((chunk) => chunk.done)).toEqual([false, true])
+          expect(chunks[1]).toHaveProperty('eval_count', final.eval_count)
           expect.soft(chunks[part], field).toHaveProperty(path, value)
         } else {
           expect.soft(result, field).toHaveProperty(path, value)
@@ -357,6 +388,8 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
     const checks = names.flatMap((name) =>
       [...samples(spec, responseSchema(spec, name))].map((sample) => ({ name, sample })),
     )
+    // The final chat event carries metrics absent from the pinned stream schema.
+    checks.push({ name: 'chat stream', sample: { path: ['eval_count'], value: finalEvalCount, scalarType: 'number' } })
     expect(checkResponseTypes(checks)).toEqual(knownTypeGaps)
   }, 15_000)
 
@@ -364,13 +397,15 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
     const checks = [
       { name: 'list', sample: { path: ['models', 0, 'example_new_metric'], value: 37 } },
       { name: 'generate stream', sample: { path: ['example_new_metric'], value: 37 } },
-      { name: 'generate stream', sample: { path: ['eval_count'], value: 'sample' } },
+      { name: 'generate', sample: { path: ['eval_count'], value: 'sample' } },
+      { name: 'generate stream', sample: { path: ['eval_count'], value: 37, scalarType: 'number' } },
     ] satisfies Parameters<typeof checkResponseTypes>[0]
     const responseTypes =
-      'type ResponseTypes = { list: { models: { name: string }[] }; "generate stream": { eval_count: number } }'
+      'type ResponseTypes = { list: { models: { name: string }[] }; "generate stream": { eval_count: number | string }; generate: { eval_count: number } }'
     expect(checkResponseTypes(checks, responseTypes)).toEqual({
       list: { 'models[].example_new_metric': 'missing' },
-      'generate stream': { example_new_metric: 'missing', eval_count: 'number' },
+      'generate stream': { example_new_metric: 'missing', eval_count: 'string | number' },
+      generate: { eval_count: 'number' },
     })
   }, 15_000)
 })
