@@ -110,25 +110,27 @@ export class Ollama {
     return await response.json()
   }
 
-/**
- * Encodes an image to base64 if it is a Uint8Array.
- * @param image {Uint8Array | string} - The image to encode.
- * @returns {Promise<string>} - The base64 encoded image.
- */
-async encodeImage(image: Uint8Array | string): Promise<string> {
-  if (typeof image !== 'string') {
-    // image is Uint8Array, convert it to base64
-    const uint8Array = new Uint8Array(image);
-    let byteString = '';
-    const len = uint8Array.byteLength;
-    for (let i = 0; i < len; i++) {
-      byteString += String.fromCharCode(uint8Array[i]);
+  /**
+   * Encodes an image to base64 if it is a Uint8Array.
+   * @param image {Uint8Array | string} - The image to encode.
+   * @returns {Promise<string>} - The base64 encoded image.
+   */
+  async encodeImage(image: Uint8Array | string): Promise<string> {
+    if (typeof image === 'string') {
+      return image
     }
-    return btoa(byteString);
+    if ('toBase64' in image && typeof image.toBase64 === 'function') {
+      return image.toBase64()
+    }
+
+    // Bound the argument count for fromCharCode and keep padding in the final chunk.
+    const chunkSize = 3 * 4096
+    let encoded = ''
+    for (let i = 0; i < image.length; i += chunkSize) {
+      encoded += btoa(String.fromCharCode(...image.subarray(i, i + chunkSize)))
+    }
+    return encoded
   }
-  // the string may be base64 encoded
-  return image;
-}
 
   generate(
     request: GenerateRequest & { stream: true },
