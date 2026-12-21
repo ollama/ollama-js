@@ -48,28 +48,6 @@ export type ResponseTypes = {
   [K in Case]: StreamChunk<Awaited<ReturnType<(typeof cases)[K]['call']>>>
 }
 
-const knownTypeGaps: Record<Case, Record<string, string>> = {
-  show: {
-    modified_at: 'Date',
-    model_info: 'Map<string, any>',
-  },
-  list: {
-    'models[].modified_at': 'Date',
-  },
-  chat: {
-    created_at: 'Date',
-  },
-  generate: {
-    created_at: 'Date',
-  },
-  'chat stream': {
-    created_at: 'Date',
-  },
-  'generate stream': {
-    created_at: 'Date',
-  },
-}
-
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type Path = (string | number)[]
 type Schema = {
@@ -357,7 +335,7 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
     const checks = names.flatMap((name) =>
       [...samples(spec, responseSchema(spec, name))].map((sample) => ({ name, sample })),
     )
-    expect(checkResponseTypes(checks)).toEqual(knownTypeGaps)
+    expect(checkResponseTypes(checks)).toEqual({})
   }, 15_000)
 
   it('reports missing and mistyped declarations', () => {
