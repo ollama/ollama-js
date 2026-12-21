@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 type Gaps = Record<string, Record<string, string> | undefined>
 export type Difference = [name: string, field: string, reason: string]
 
-export function typeDifferences(actual: Gaps, known: Gaps, unsupported: Difference[]) {
-  const differences = [...unsupported]
+export function typeDifferences(actual: Gaps, known: Gaps, missingMedia: Difference[]) {
+  const differences = [...missingMedia]
   for (const [name, gaps] of Object.entries(actual)) {
     for (const [field, type] of Object.entries(gaps ?? {})) {
       if (type !== known[name]?.[field]) {
@@ -17,17 +17,9 @@ export function typeDifferences(actual: Gaps, known: Gaps, unsupported: Differen
     }
   }
   for (const [name, gaps] of Object.entries(known)) {
+    if (missingMedia.some(([key]) => key === name)) continue
     for (const field of Object.keys(gaps ?? {})) {
-      // An unsupported parent can hide a known gap in any of its children.
-      const unchecked = unsupported.some(
-        ([key, parent]) =>
-          key === name &&
-          (!parent ||
-            field === parent ||
-            field.startsWith(parent + '.') ||
-            field.startsWith(parent + '[')),
-      )
-      if (!unchecked && !actual[name]?.[field]) {
+      if (!actual[name]?.[field]) {
         differences.push([name, field, 'remove the resolved exception'])
       }
     }

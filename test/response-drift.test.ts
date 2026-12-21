@@ -10,19 +10,6 @@ it('ignores accepted gaps and reports changed or resolved ones', () => {
   ])
 })
 
-it('does not mark unchecked descendants as resolved', () => {
-  const known = { list: { 'models[].modified_at': 'Date', models_count: 'missing' } }
-  const unsupported: Difference = [
-    'list',
-    'models',
-    'add a response sample for this schema',
-  ]
-  expect(typeDifferences({}, known, [unsupported])).toEqual([
-    unsupported,
-    ['list', 'models_count', 'remove the resolved exception'],
-  ])
-})
-
 it('keeps the same fingerprint across duplicates and sample order changes', () => {
   const one: Difference = ['chat', 'one', 'missing']
   const two: Difference = ['generate', 'two', 'missing']

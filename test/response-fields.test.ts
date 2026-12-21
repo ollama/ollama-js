@@ -94,7 +94,7 @@ type Spec = {
     string,
     Record<
       string,
-      { responses: { '200': { content: Record<string, { schema: Schema }> } } }
+      { responses: { '200': { content?: Record<string, { schema?: Schema }> } } }
     >
   >
 }
@@ -208,11 +208,6 @@ function* samples(
 const mediaType = (name: Case) =>
   name.endsWith(' stream') ? 'application/x-ndjson' : 'application/json'
 
-function responseSchema(spec: Spec, name: Case): Schema {
-  const { route, method } = cases[name]
-  return spec.paths[route][method].responses['200'].content[mediaType(name)].schema
-}
-
 it('samples nullable objects and their nested union fields', () => {
   const schema: Schema = {
     type: ['object', 'null'],
@@ -308,46 +303,83 @@ function checkResponseTypes(
 
 function responseChecks(spec: Spec, names: Case[]) {
   const checks: { name: Case; sample: Sample }[] = []
-  const unsupported: Difference[] = []
+  const missingMedia: Difference[] = []
   for (const name of names) {
-    for (const sample of samples(spec, responseSchema(spec, name))) {
-      if ('value' in sample) {
-        checks.push({ name, sample })
-      } else {
-        unsupported.push([
-          name,
-          fieldName(sample.path),
-          'add a response sample for this schema',
-        ])
+    const { route, method } = cases[name]
+    const response = spec.paths[route][method].responses['200']
+    if ('$ref' in response) {
+      throw new Error(`Unsupported response reference for ${name}: ${response.$ref}`)
+    }
+    const type = mediaType(name)
+    const media = response.content?.[type]
+    if (!media) {
+      missingMedia.push([name, '', `missing ${type} in 200 response`])
+      continue
+    }
+    if (media.schema == null) {
+      throw new Error(`Cannot sample ${name}: no schema for ${type}`)
+    }
+    for (const sample of samples(spec, media.schema)) {
+      if (!('value' in sample)) {
+        throw new Error(
+          `Cannot sample ${name}: unsupported schema at ${fieldName(sample.path) || '(response)'}`,
+        )
       }
+      checks.push({ name, sample })
     }
   }
-  return { checks, unsupported }
+  return { checks, missingMedia }
 }
 
-it('reports unsupported schemas alongside missing JSON and streaming fields', () => {
+function generateSpec(content: Record<string, { schema: Schema }>): Spec {
+  return {
+    components: { schemas: {} },
+    paths: { '/api/generate': { post: { responses: { '200': { content } } } } },
+  }
+}
+
+it('stops the comparison when a response field cannot be sampled', () => {
+  const schema = {
+    type: 'object',
+    properties: { done: { allOf: [{ type: 'boolean' }] } },
+  }
+  const spec = generateSpec({ 'application/json': { schema } })
+  expect(() => responseChecks(spec, ['generate'])).toThrow(
+    'Cannot sample generate: unsupported schema at done',
+  )
+})
+
+it('reports missing media without resolving its known gaps or skipping other responses', () => {
+  const schema = { type: 'object', properties: { done: { enum: [true] } } }
+  const spec = generateSpec({ 'application/json': { schema } })
+  const { checks, missingMedia } = responseChecks(spec, ['generate stream', 'generate'])
+  expect(checks).toEqual([{ name: 'generate', sample: { path: ['done'], value: true } }])
+  const known = { 'generate stream': { created_at: 'Date' } }
+  expect(typeDifferences({}, known, missingMedia)).toEqual([
+    ['generate stream', '', 'missing application/x-ndjson in 200 response'],
+  ])
+})
+
+it('reports missing JSON and streaming fields', () => {
   const schema = {
     type: 'object',
     properties: {
       done: { enum: [true, false] },
-      metadata: { allOf: [{ type: 'object' }] },
       draft_eval_count: { anyOf: [false, { type: 'integer' }] },
     },
   }
-  const content = { 'application/json': { schema }, 'application/x-ndjson': { schema } }
-  const spec: Spec = {
-    components: { schemas: {} },
-    paths: { '/api/generate': { post: { responses: { '200': { content } } } } },
-  }
-  const { checks, unsupported } = responseChecks(spec, ['generate', 'generate stream'])
+  const spec = generateSpec({
+    'application/json': { schema },
+    'application/x-ndjson': { schema },
+  })
+  const { checks, missingMedia } = responseChecks(spec, ['generate', 'generate stream'])
   const gaps = checkResponseTypes(
     checks,
     'type ResponseTypes = { generate: { done: boolean }; "generate stream": { done: boolean } }',
   )
-  const report = driftReport(typeDifferences(gaps, {}, unsupported))
+  const report = driftReport(typeDifferences(gaps, {}, missingMedia))
   for (const name of ['generate', 'generate stream']) {
     expect(report).toContain(`- ${name} \`draft_eval_count\` — \`missing\``)
-    expect(report).toContain(`- ${name} \`metadata\` — \`add a response sample`)
   }
   expect(report).not.toContain('`done`')
 }, 15_000)
@@ -362,9 +394,9 @@ if ((process.env.CI || reportPath) && !specPath) {
 
 describe.skipIf(!specPath)('OpenAPI response fields', () => {
   const names = Object.keys(cases) as Case[]
-  const { checks, unsupported } = specPath
+  const { checks, missingMedia } = specPath
     ? responseChecks(parse(readFileSync(specPath, 'utf8')), names)
-    : { checks: [], unsupported: [] }
+    : { checks: [], missingMedia: [] }
   const differences: Difference[] = []
   if (reportPath) {
     afterAll(() => writeFileSync(reportPath, driftReport(differences, console.log)))
@@ -430,9 +462,9 @@ describe.skipIf(!specPath)('OpenAPI response fields', () => {
   it('exposes documented fields in the public TypeScript return types', () => {
     const gaps = checkResponseTypes(checks)
     if (reportPath) {
-      differences.push(...typeDifferences(gaps, knownTypeGaps, unsupported))
+      differences.push(...typeDifferences(gaps, knownTypeGaps, missingMedia))
     } else {
-      expect(unsupported).toEqual([])
+      expect(missingMedia).toEqual([])
       expect(gaps).toEqual(knownTypeGaps)
     }
   }, 15_000)
