@@ -1,11 +1,12 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { Ollama as BrowserOllama } from '../src/browser'
 import { Ollama } from '../src/index'
+import { type Difference, driftReport, typeDifferences } from './response-drift'
 
 const model = 'example'
 const cases = {
@@ -72,7 +73,8 @@ const knownTypeGaps: Record<Case, Record<string, string>> = {
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type Path = (string | number)[]
-type Schema = {
+type Schema = boolean | SchemaObject
+type SchemaObject = {
   $ref?: string
   type?: string | string[]
   format?: string
@@ -92,7 +94,7 @@ type Spec = {
     string,
     Record<
       string,
-      { responses: { '200': { content: Record<string, { schema: Schema }> } } }
+      { responses: { '200': { content?: Record<string, { schema?: Schema }> } } }
     >
   >
 }
@@ -112,12 +114,23 @@ const scalars: Record<string, Json[]> = {
   null: [null],
 }
 
-function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample> {
+function* samples(
+  spec: Spec,
+  schema: Schema,
+  path: Path = [],
+): Generator<Sample | { path: Path }> {
+  if (schema === false) return
+  if (schema === true) {
+    yield { path, value: 'sample' }
+    return
+  }
   if (schema.$ref) {
     const ref = /^#\/components\/schemas\/([^/]+)$/.exec(schema.$ref)
     const target = ref && spec.components.schemas[ref[1]]
-    if (!target)
-      throw new Error(`Unsupported reference at ${fieldName(path)}: ${schema.$ref}`)
+    if (target == null) {
+      yield { path }
+      return
+    }
     yield* samples(spec, target, path)
     return
   }
@@ -127,9 +140,8 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
     schema.patternProperties ||
     typeof schema.additionalProperties === 'object'
   ) {
-    throw new Error(
-      `Add a response sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
-    )
+    yield { path }
+    return
   }
   if (schema.enum) {
     for (const value of schema.enum) yield { path, value }
@@ -154,7 +166,7 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
     }
     return
   }
-  if (schema.type === 'array' && schema.items) {
+  if (schema.type === 'array' && typeof schema.items === 'object') {
     yield* samples(spec, schema.items, [...path, 0])
     return
   }
@@ -175,9 +187,8 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
   }
   const type = schema.type
   if (!type || !Object.prototype.hasOwnProperty.call(scalars, type)) {
-    throw new Error(
-      `Add a response sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
-    )
+    yield { path }
+    return
   }
   const key = path[path.length - 1]
   const dateTime =
@@ -196,11 +207,6 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
 
 const mediaType = (name: Case) =>
   name.endsWith(' stream') ? 'application/x-ndjson' : 'application/json'
-
-function responseSchema(spec: Spec, name: Case): Schema {
-  const { route, method } = cases[name]
-  return spec.paths[route][method].responses['200'].content[mediaType(name)].schema
-}
 
 it('samples nullable objects and their nested union fields', () => {
   const schema: Schema = {
@@ -288,33 +294,125 @@ function checkResponseTypes(
       throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
     }
     const type = checker.getTypeFromTypeNode(statement.expression.typeArguments![0])
-    const caseGaps = (gaps[check.name] ??= {})
+    const caseGaps = (gaps[check.name] ??= Object.create(null))
     caseGaps[fieldName(check.sample.path)] =
       type.flags & ts.TypeFlags.Never ? 'missing' : checker.typeToString(type)
   }
   return gaps
 }
 
+function responseChecks(spec: Spec, names: Case[]) {
+  const checks: { name: Case; sample: Sample }[] = []
+  const missingMedia: Difference[] = []
+  for (const name of names) {
+    const { route, method } = cases[name]
+    const response = spec.paths[route][method].responses['200']
+    if ('$ref' in response) {
+      throw new Error(`Unsupported response reference for ${name}: ${response.$ref}`)
+    }
+    const type = mediaType(name)
+    const media = response.content?.[type]
+    if (!media) {
+      missingMedia.push([name, '', `missing ${type} in 200 response`])
+      continue
+    }
+    if (media.schema == null) {
+      throw new Error(`Cannot sample ${name}: no schema for ${type}`)
+    }
+    for (const sample of samples(spec, media.schema)) {
+      if (!('value' in sample)) {
+        throw new Error(
+          `Cannot sample ${name}: unsupported schema at ${fieldName(sample.path) || '(response)'}`,
+        )
+      }
+      checks.push({ name, sample })
+    }
+  }
+  return { checks, missingMedia }
+}
+
+function generateSpec(content: Record<string, { schema: Schema }>): Spec {
+  return {
+    components: { schemas: {} },
+    paths: { '/api/generate': { post: { responses: { '200': { content } } } } },
+  }
+}
+
+it('stops the comparison when a response field cannot be sampled', () => {
+  const schema = {
+    type: 'object',
+    properties: { done: { allOf: [{ type: 'boolean' }] } },
+  }
+  const spec = generateSpec({ 'application/json': { schema } })
+  expect(() => responseChecks(spec, ['generate'])).toThrow(
+    'Cannot sample generate: unsupported schema at done',
+  )
+})
+
+it('reports missing media without resolving its known gaps or skipping other responses', () => {
+  const schema = { type: 'object', properties: { done: { enum: [true] } } }
+  const spec = generateSpec({ 'application/json': { schema } })
+  const { checks, missingMedia } = responseChecks(spec, ['generate stream', 'generate'])
+  expect(checks).toEqual([{ name: 'generate', sample: { path: ['done'], value: true } }])
+  const known = { 'generate stream': { created_at: 'Date' } }
+  expect(typeDifferences({}, known, missingMedia)).toEqual([
+    ['generate stream', '', 'missing application/x-ndjson in 200 response'],
+  ])
+})
+
+it('reports missing JSON and streaming fields', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      done: { enum: [true, false] },
+      draft_eval_count: { anyOf: [false, { type: 'integer' }] },
+    },
+  }
+  const spec = generateSpec({
+    'application/json': { schema },
+    'application/x-ndjson': { schema },
+  })
+  const { checks, missingMedia } = responseChecks(spec, ['generate', 'generate stream'])
+  const gaps = checkResponseTypes(
+    checks,
+    'type ResponseTypes = { generate: { done: boolean }; "generate stream": { done: boolean } }',
+  )
+  const report = driftReport(typeDifferences(gaps, {}, missingMedia))
+  for (const name of ['generate', 'generate stream']) {
+    expect(report).toContain(`- ${name} \`draft_eval_count\` — \`missing\``)
+  }
+  expect(report).not.toContain('`done`')
+}, 15_000)
+
+const reportPath = process.env.OLLAMA_OPENAPI_REPORT
 const specPath = process.env.OLLAMA_OPENAPI_SPEC
-if (process.env.CI && !specPath) {
+if ((process.env.CI || reportPath) && !specPath) {
   throw new Error(
     'Set OLLAMA_OPENAPI_SPEC in CI to the schema pinned in test/openapi-ref.',
   )
 }
 
-describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
-  const spec: Spec = specPath && parse(readFileSync(specPath, 'utf8'))
+describe.skipIf(!specPath)('OpenAPI response fields', () => {
   const names = Object.keys(cases) as Case[]
+  const { checks, missingMedia } = specPath
+    ? responseChecks(parse(readFileSync(specPath, 'utf8')), names)
+    : { checks: [], missingMedia: [] }
+  const differences: Difference[] = []
+  if (reportPath) {
+    afterAll(() => writeFileSync(reportPath, driftReport(differences, console.log)))
+  }
 
   describe.each([
     ['Node', Ollama],
     ['browser', BrowserOllama],
-  ] as const)('%s client', (_, Client) => {
+  ] as const)('%s client', (clientName, Client) => {
     it.each(names)('preserves fields from %s', async (name) => {
       const { route, method, call } = cases[name]
       const contentType = mediaType(name)
       const stream = contentType === 'application/x-ndjson'
-      for (const { path, value } of samples(spec, responseSchema(spec, name))) {
+      for (const check of checks) {
+        if (check.name !== name) continue
+        const { path, value } = check.sample
         const field = fieldName(path)
         const part = field === 'done' && value === false ? 0 : 1
         const payload = path.reduceRight<Json>(
@@ -341,23 +439,34 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
         })
         const result = await call(client)
         expect(Symbol.asyncIterator in result).toBe(stream)
+        let reply: unknown = result
         if (Symbol.asyncIterator in result) {
           const chunks: { done: boolean }[] = []
           for await (const chunk of result) chunks.push(chunk)
           expect(chunks.map((chunk) => chunk.done)).toEqual([false, true])
-          expect.soft(chunks[part], field).toHaveProperty(path, value)
+          reply = chunks[part]
+        }
+        if (!reportPath) {
+          expect.soft(reply, field).toHaveProperty(path, value)
         } else {
-          expect.soft(result, field).toHaveProperty(path, value)
+          try {
+            expect(reply).toHaveProperty(path, value)
+          } catch {
+            differences.push([name, field, `${clientName} did not preserve the value`])
+          }
         }
       }
     })
   })
 
   it('exposes documented fields in the public TypeScript return types', () => {
-    const checks = names.flatMap((name) =>
-      [...samples(spec, responseSchema(spec, name))].map((sample) => ({ name, sample })),
-    )
-    expect(checkResponseTypes(checks)).toEqual(knownTypeGaps)
+    const gaps = checkResponseTypes(checks)
+    if (reportPath) {
+      differences.push(...typeDifferences(gaps, knownTypeGaps, missingMedia))
+    } else {
+      expect(missingMedia).toEqual([])
+      expect(gaps).toEqual(knownTypeGaps)
+    }
   }, 15_000)
 
   it('reports missing and mistyped declarations', () => {
