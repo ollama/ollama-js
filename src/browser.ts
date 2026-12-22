@@ -188,9 +188,24 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
   async create(
     request: CreateRequest
   ): Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>> {
-    return this.processStreamableRequest<ProgressResponse>('create', {
-      ...request
-    })
+    const payload = { ...request }
+    if (request.messages) {
+      payload.messages = await Promise.all(
+        request.messages.map(async (message) => {
+          if (!message.images?.length) {
+            return message
+          }
+          // Keep string inputs intact: the Node encoder also accepts file paths.
+          const images = await Promise.all(
+            message.images.map((image) =>
+              typeof image === 'string' ? image : this.encodeImage(image),
+            ),
+          )
+          return { ...message, images }
+        }),
+      )
+    }
+    return this.processStreamableRequest<ProgressResponse>('create', payload)
   }
 
   pull(
