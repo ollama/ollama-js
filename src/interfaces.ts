@@ -319,6 +319,8 @@ export interface WebSearchRequest {
 }
 
 export interface WebSearchResult {
+  title: string
+  url: string
   content: string
 }
 
