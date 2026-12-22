@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { Ollama } from '../src/browser'
-import type { ChatResponse, GenerateResponse } from '../src/interfaces'
+import type { ChatResponse, Fetch, GenerateResponse } from '../src/interfaces'
 import type { AbortableAsyncIterator } from '../src/browser'
 
 describe('AbortableAsyncIterator type export', () => {
@@ -8,6 +8,44 @@ describe('AbortableAsyncIterator type export', () => {
     const typeCheck = (_: AbortableAsyncIterator<ChatResponse> | null) => {}
     typeCheck(null)
     expect(true).toBe(true)
+  })
+})
+
+describe('request payload preparation', () => {
+  it('generates from a frozen request without replacing its image bytes', async () => {
+    const image = new Uint8Array([1, 2, 3])
+    const request = Object.freeze({ model: 'dummy', prompt: 'describe', images: [image] })
+    const fetch = vi.fn<Fetch>(async (_url, init) => new Response(String(init?.body)))
+    const client = new Ollama({ fetch })
+
+    await client.generate(request)
+
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      model: 'dummy',
+      prompt: 'describe',
+      images: ['AQID'],
+      stream: false,
+    })
+    expect(request.images[0]).toBe(image)
+    expect(request).not.toHaveProperty('stream')
+  })
+
+  it('encodes chat images without mutating frozen input messages', async () => {
+    const image = new Uint8Array([4, 5, 6])
+    const message = Object.freeze({ role: 'user', content: 'describe', images: [image] })
+    const request = Object.freeze({ model: 'dummy', messages: [message] })
+    const fetch = vi.fn<Fetch>(async (_url, init) => new Response(String(init?.body)))
+    const client = new Ollama({ fetch })
+
+    await client.chat(request)
+
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      model: 'dummy',
+      messages: [{ role: 'user', content: 'describe', images: ['BAUG'] }],
+      stream: false,
+    })
+    expect(message.images[0]).toBe(image)
+    expect(request).not.toHaveProperty('stream')
   })
 })
 

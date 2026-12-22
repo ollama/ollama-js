@@ -77,13 +77,13 @@ export class Ollama {
     endpoint: string,
     request: { stream?: boolean } & Record<string, any>,
   ): Promise<T | AbortableAsyncIterator<T>> {
-    request.stream = request.stream ?? false
+    const payload = { ...request, stream: request.stream ?? false }
     const host = `${this.config.host}/api/${endpoint}`
-    if (request.stream) {
+    if (payload.stream) {
       const abortController = new AbortController()
-      const response = await utils.post(this.fetch, host, request, {
+      const response = await utils.post(this.fetch, host, payload, {
         signal: abortController.signal,
-        headers: this.config.headers
+        headers: this.config.headers,
       })
 
       if (!response.body) {
@@ -104,8 +104,8 @@ export class Ollama {
       this.ongoingStreamedRequests.push(abortableAsyncIterator)
       return abortableAsyncIterator
     }
-    const response = await utils.post(this.fetch, host, request, {
-      headers: this.config.headers
+    const response = await utils.post(this.fetch, host, payload, {
+      headers: this.config.headers,
     })
     return await response.json()
   }
@@ -144,7 +144,11 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: GenerateRequest,
   ): Promise<GenerateResponse | AbortableAsyncIterator<GenerateResponse>> {
     if (request.images) {
-      request.images = await Promise.all(request.images.map(this.encodeImage.bind(this)))
+      const images = await Promise.all(request.images.map(this.encodeImage.bind(this)))
+      return this.processStreamableRequest<GenerateResponse>('generate', {
+        ...request,
+        images,
+      })
     }
     return this.processStreamableRequest<GenerateResponse>('generate', request)
   }
@@ -165,13 +169,20 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     request: ChatRequest,
   ): Promise<ChatResponse | AbortableAsyncIterator<ChatResponse>> {
     if (request.messages) {
+      const messages: ChatRequest['messages'] = []
       for (const message of request.messages) {
-        if (message.images) {
-          message.images = await Promise.all(
-            message.images.map(this.encodeImage.bind(this)),
-          )
-        }
+        messages.push(
+          message.images
+            ? {
+                ...message,
+                images: await Promise.all(
+                  message.images.map(this.encodeImage.bind(this)),
+                ),
+              }
+            : message,
+        )
       }
+      return this.processStreamableRequest<ChatResponse>('chat', { ...request, messages })
     }
     return this.processStreamableRequest<ChatResponse>('chat', request)
   }
