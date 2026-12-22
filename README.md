@@ -278,7 +278,7 @@ ollama.webSearch(request)
 
 - `request` `<Object>`: The search request parameters.
   - `query` `<string>`: The search query string.
-  - `max_results` `<number>`: (Optional) Maximum results to return (default 5, max 10).
+  - `max_results` `<number>`: (Optional) Maximum results to return (default 3, max 10).
 - Returns: `<SearchResponse>`
 
 ### web fetch
