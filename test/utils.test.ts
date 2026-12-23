@@ -105,3 +105,22 @@ describe('parseJSON UTF-8 multibyte character handling', () => {
     expect(value?.text).toBe('использовать')
   })
 });
+
+describe('get error responses', () => {
+  const body = '{"error":"model not found"}'
+
+  it.each([
+    ['application/json; charset=utf-8', 'model not found'],
+    ['Application/JSON; charset=UTF-8', 'model not found'],
+    ['text/plain; note="application/json"', body],
+  ])('reads the error message for %s', async (contentType, message) => {
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(body, { status: 404, headers: { 'Content-Type': contentType } }),
+    )
+    await expect(get(fetch, 'http://example.com')).rejects.toMatchObject({
+      error: message,
+      message,
+      status_code: 404,
+    })
+  })
+})
