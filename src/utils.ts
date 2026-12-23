@@ -71,7 +71,8 @@ const checkOk = async (response: Response): Promise<void> => {
   let message = `Error ${response.status}: ${response.statusText}`
   let errorData: ErrorResponse | null = null
 
-  if (response.headers.get('content-type')?.includes('application/json')) {
+  const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim()
+  if (mediaType?.toLowerCase() === 'application/json') {
     try {
       errorData = (await response.json()) as ErrorResponse
       message = errorData.error || message
