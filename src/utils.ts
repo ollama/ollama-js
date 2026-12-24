@@ -43,19 +43,28 @@ export class AbortableAsyncIterator<T extends object> {
   }
 
   async *[Symbol.asyncIterator]() {
-    for await (const message of this.itr) {
-      if ('error' in message) {
-        throw new Error(message.error)
+    let finished = false
+    try {
+      for await (const message of this.itr) {
+        if ('error' in message) {
+          throw new Error(message.error)
+        }
+        // message will be done in the case of chat and generate
+        // message will be success in the case of a progress response (pull, push, create)
+        finished = (message as any).done || (message as any).status === 'success'
+        yield message
+        if (finished) {
+          return
+        }
       }
-      yield message
-      // message will be done in the case of chat and generate
-      // message will be success in the case of a progress response (pull, push, create)
-      if ((message as any).done || (message as any).status === 'success') {
-        this.doneCallback()
-        return
+      throw new Error('Did not receive done or success response in stream.')
+    } finally {
+      // the caller can leave the loop early, close the connection so the server stops working
+      if (!finished) {
+        this.abort()
       }
+      this.doneCallback()
     }
-    throw new Error('Did not receive done or success response in stream.')
   }
 }
 
