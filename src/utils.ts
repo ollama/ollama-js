@@ -348,7 +348,7 @@ export const formatHost = (host: string): string => {
     return defaultHost
   }
 
-  let isExplicitProtocol = host.includes('://')
+  let isExplicitProtocol = /^\s*[a-z][a-z\d+.-]*:\/\//i.test(host)
 
   if (host.startsWith(':')) {
     // if host starts with ':', prepend the default hostname
