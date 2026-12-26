@@ -251,8 +251,8 @@ export const post = async (
   data?: Record<string, unknown> | BodyInit,
   options?: { signal?: AbortSignal; headers?: HeadersInit },
 ): Promise<Response> => {
-  const isRecord = (input: any): input is Record<string, unknown> => {
-    return input !== null && typeof input === 'object' && !Array.isArray(input)
+  const isRecord = (input: unknown): input is Record<string, unknown> => {
+    return Object.prototype.toString.call(input) === '[object Object]'
   }
 
   const formattedData = isRecord(data) ? JSON.stringify(data) : data
