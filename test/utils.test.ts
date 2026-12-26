@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { get, parseJSON } from '../src/utils'
+import { get, parseJSON, post } from '../src/utils'
 
 describe('get Function Header Tests', () => {
   const mockFetch = vi.fn();
@@ -80,6 +80,27 @@ describe('get Function Header Tests', () => {
     });
   });
 });
+
+describe('post request bodies', () => {
+  const echo: typeof fetch = async (input, init) =>
+    new Response(new Request(input, init).body)
+  const bytes = new Uint8Array([0, 128, 255])
+
+  it.each([
+    { type: 'Uint8Array', body: bytes },
+    { type: 'ArrayBuffer', body: bytes.buffer },
+    { type: 'Blob', body: new Blob([bytes]) },
+  ])('preserves the bytes of $type bodies', async ({ body }) => {
+    const response = await post(echo, 'https://example.com', body)
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes)
+  })
+
+  it('serializes records as JSON', async () => {
+    const data = { model: 'llama3', stream: false }
+    const response = await post(echo, 'https://example.com', data)
+    expect(await response.text()).toBe(JSON.stringify(data))
+  })
+})
 
 describe('parseJSON UTF-8 multibyte character handling', () => {
   it('should correctly decode multibyte UTF-8 characters split across chunk boundaries', async () => {
