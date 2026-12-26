@@ -131,7 +131,7 @@ ollama.chat(request)
     - `content` `<string>`: The content of the message.
     - `images` `<Uint8Array[] | string[]>`: (Optional) Images to be included in the message, either as Uint8Array or base64 encoded strings.
     - `tool_name` `<string>`: (Optional) Add the name of the tool that was executed to inform the model of the result 
-  - `format` `<string>`: (Optional) Set the expected format of the response (`json`).
+  - `format` `<string | object>`: (Optional) For local models, use `"json"` for JSON output or pass a JSON Schema object for [structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
   - `stream` `<boolean>`: (Optional) When true an `AsyncGenerator` is returned.
   - `think` `<boolean | "high" | "medium" | "low">`: (Optional) Enable model thinking. Use `true`/`false` or specify a level. Requires model support.
   - `logprobs` `<boolean>`: (Optional) Return log probabilities for tokens. Requires model support.
@@ -156,7 +156,7 @@ ollama.generate(request)
   - `template` `<string>`: (Optional) Override the model template.
   - `raw` `<boolean>`: (Optional) Bypass the prompt template and pass the prompt directly to the model.
   - `images` `<Uint8Array[] | string[]>`: (Optional) Images to be included, either as Uint8Array or base64 encoded strings.
-  - `format` `<string>`: (Optional) Set the expected format of the response (`json`).
+  - `format` `<string | object>`: (Optional) For local models, use `"json"` for JSON output or pass a JSON Schema object for [structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
   - `stream` `<boolean>`: (Optional) When true an `AsyncGenerator` is returned.
   - `think` `<boolean | "high" | "medium" | "low">`: (Optional) Enable model thinking. Use `true`/`false` or specify a level. Requires model support.
   - `logprobs` `<boolean>`: (Optional) Return log probabilities for tokens. Requires model support.
