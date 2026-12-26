@@ -43,6 +43,14 @@ describe('formatHost Function Tests', () => {
     expect(formatHost('http://example.com')).toBe('http://example.com:80')
   })
 
+  it.each([
+    ['proxy.test', 'http://proxy.test:11434'],
+    ['proxy.test:8080', 'http://proxy.test:8080'],
+  ])('should ignore protocols in the path when formatting %s', (host, expected) => {
+    const path = '/forward/https://ollama.test'
+    expect(formatHost(host + path)).toBe(expected + path)
+  })
+
   it('should parse HTTPS domain', () => {
     expect(formatHost('https://example.com')).toBe('https://example.com:443')
   })
