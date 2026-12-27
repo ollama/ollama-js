@@ -162,6 +162,15 @@ describe('streaming tool arguments', () => {
     await expect(readToolArgument([0xc3])).rejects.toThrow(TypeError)
   })
 
+  it('removes a failed stream from the requests tracked by client.abort', async () => {
+    const client = new Ollama({ fetch: async () => new Response(Uint8Array.of(0xff)) })
+    const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
+    const abort = vi.spyOn(stream, 'abort')
+    await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow(TypeError)
+    client.abort()
+    expect(abort).not.toHaveBeenCalled()
+  })
+
   it('preserves a replacement character actually emitted by the model', async () => {
     await expect(readToolArgument([0xef, 0xbf, 0xbd])).resolves.toBe('\uFFFD')
   })
