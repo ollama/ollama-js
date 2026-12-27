@@ -127,10 +127,12 @@ ollama.chat(request)
 
   - `model` `<string>` The name of the model to use for the chat.
   - `messages` `<Message[]>`: Array of message objects representing the chat history.
-    - `role` `<string>`: The role of the message sender ('user', 'system', or 'assistant').
+    - `role` `<string>`: The role of the message sender ('user', 'system', 'assistant', or 'tool').
     - `content` `<string>`: The content of the message.
+    - `thinking` `<string>`: (Optional) The model's thinking output, when supported.
     - `images` `<Uint8Array[] | string[]>`: (Optional) Images to be included in the message, either as Uint8Array or base64 encoded strings.
-    - `tool_name` `<string>`: (Optional) Add the name of the tool that was executed to inform the model of the result 
+    - `tool_calls` `<ToolCall[]>`: (Optional) Tool calls requested by the assistant.
+    - `tool_name` `<string>`: (Optional) The name of the executed tool for a message with role 'tool'.
   - `format` `<string>`: (Optional) Set the expected format of the response (`json`).
   - `stream` `<boolean>`: (Optional) When true an `AsyncGenerator` is returned.
   - `think` `<boolean | "high" | "medium" | "low">`: (Optional) Enable model thinking. Use `true`/`false` or specify a level. Requires model support.
