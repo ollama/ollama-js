@@ -162,13 +162,32 @@ describe('streaming tool arguments', () => {
     await expect(readToolArgument([0xc3])).rejects.toThrow(TypeError)
   })
 
-  it('removes a failed stream from the requests tracked by client.abort', async () => {
-    const client = new Ollama({ fetch: async () => new Response(Uint8Array.of(0xff)) })
+  it.each([0xff, 0xc3])('untracks a stream after invalid UTF-8 byte %i', async (byte) => {
+    const client = new Ollama({ fetch: async () => new Response(Uint8Array.of(byte)) })
     const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
     const abort = vi.spyOn(stream, 'abort')
     await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow(TypeError)
     client.abort()
     expect(abort).not.toHaveBeenCalled()
+  })
+
+  it('keeps an open response with a provider error abortable', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"error":"bad"}\n'))
+      },
+    })
+    let signal: AbortSignal | null | undefined
+    const client = new Ollama({
+      fetch: async (_, init) => {
+        signal = init?.signal
+        return new Response(body)
+      },
+    })
+    const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
+    await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow('bad')
+    client.abort()
+    expect(signal?.aborted).toBe(true)
   })
 
   it('preserves a replacement character actually emitted by the model', async () => {

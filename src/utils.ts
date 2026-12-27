@@ -43,24 +43,19 @@ export class AbortableAsyncIterator<T extends object> {
   }
 
   async *[Symbol.asyncIterator]() {
-    try {
-      for await (const message of this.itr) {
-        if ('error' in message) {
-          throw new Error(message.error)
-        }
-        yield message
-        // message will be done in the case of chat and generate
-        // message will be success in the case of a progress response (pull, push, create)
-        if ((message as any).done || (message as any).status === 'success') {
-          this.doneCallback()
-          return
-        }
+    for await (const message of this.itr) {
+      if ('error' in message) {
+        throw new Error(message.error)
       }
-      throw new Error('Did not receive done or success response in stream.')
-    } catch (error) {
-      this.doneCallback()
-      throw error
+      yield message
+      // message will be done in the case of chat and generate
+      // message will be success in the case of a progress response (pull, push, create)
+      if ((message as any).done || (message as any).status === 'success') {
+        this.doneCallback()
+        return
+      }
     }
+    throw new Error('Did not receive done or success response in stream.')
   }
 }
 
@@ -303,6 +298,7 @@ export const del = async (
  */
 export const parseJSON = async function* <T = unknown>(
   itr: ReadableStream<Uint8Array>,
+  onDecodeError?: () => void,
 ): AsyncGenerator<T> {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''
@@ -312,18 +308,22 @@ export const parseJSON = async function* <T = unknown>(
   while (true) {
     const { done, value: chunk } = await reader.read()
 
+    try {
+      // Flush pending multibyte sequences on the final read.
+      buffer += decoder.decode(chunk, { stream: !done })
+    } catch (error) {
+      // A replacement character could silently change a tool argument.
+      if (!done) {
+        void reader.cancel(error).catch(() => undefined)
+      }
+      reader.releaseLock()
+      onDecodeError?.()
+      throw error
+    }
+
     if (done) {
       reader.releaseLock()
       break
-    }
-
-    try {
-      buffer += decoder.decode(chunk, { stream: true })
-    } catch (error) {
-      // A replacement character could silently change a tool argument.
-      void reader.cancel(error).catch(() => undefined)
-      reader.releaseLock()
-      throw error
     }
 
     const parts = buffer.split('\n')
@@ -338,9 +338,6 @@ export const parseJSON = async function* <T = unknown>(
       }
     }
   }
-
-  // Flush any remaining bytes from incomplete multibyte sequences
-  buffer += decoder.decode()
 
   for (const part of buffer.split('\n').filter((p) => p !== '')) {
     try {
