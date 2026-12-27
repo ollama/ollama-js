@@ -142,3 +142,55 @@ describe('Ollama image generation request fields', () => {
     expect(response.done).toBe(false)
   })
 })
+
+describe('streaming tool arguments', () => {
+  async function readToolArgument(bytes: number[]) {
+    const encoder = new TextEncoder()
+    const body = new Uint8Array([
+      ...encoder.encode('{"message":{"role":"assistant","tool_calls":[{"function":{"name":"find","arguments":{"q":"'),
+      ...bytes,
+      ...encoder.encode('"}}}]},"done":true}\n'),
+    ])
+    const client = new Ollama({ fetch: async () => new Response(body) })
+    const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
+    for await (const part of stream) {
+      return part.message.tool_calls?.[0].function.arguments.q
+    }
+  }
+
+  it('rejects invalid UTF-8 instead of yielding a mutated tool argument', async () => {
+    await expect(readToolArgument([0xc3])).rejects.toThrow(TypeError)
+  })
+
+  it.each([0xff, 0xc3])('untracks a stream after invalid UTF-8 byte %i', async (byte) => {
+    const client = new Ollama({ fetch: async () => new Response(Uint8Array.of(byte)) })
+    const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
+    const abort = vi.spyOn(stream, 'abort')
+    await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow(TypeError)
+    client.abort()
+    expect(abort).not.toHaveBeenCalled()
+  })
+
+  it('keeps an open response with a provider error abortable', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"error":"bad"}\n'))
+      },
+    })
+    let signal: AbortSignal | null | undefined
+    const client = new Ollama({
+      fetch: async (_, init) => {
+        signal = init?.signal
+        return new Response(body)
+      },
+    })
+    const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
+    await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow('bad')
+    client.abort()
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('preserves a replacement character actually emitted by the model', async () => {
+    await expect(readToolArgument([0xef, 0xbf, 0xbd])).resolves.toBe('\uFFFD')
+  })
+})

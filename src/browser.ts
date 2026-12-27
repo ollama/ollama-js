@@ -90,17 +90,14 @@ export class Ollama {
         throw new Error('Missing body')
       }
 
-      const itr = parseJSON<T | ErrorResponse>(response.body)
-      const abortableAsyncIterator = new AbortableAsyncIterator(
-        abortController,
-        itr,
-        () => {
-          const i = this.ongoingStreamedRequests.indexOf(abortableAsyncIterator)
-          if (i > -1) {
-            this.ongoingStreamedRequests.splice(i, 1)
-          }
-        },
-      )
+      const untrack = () => {
+        const i = this.ongoingStreamedRequests.indexOf(abortableAsyncIterator)
+        if (i > -1) {
+          this.ongoingStreamedRequests.splice(i, 1)
+        }
+      }
+      const itr = parseJSON<T | ErrorResponse>(response.body, untrack)
+      const abortableAsyncIterator = new AbortableAsyncIterator(abortController, itr, untrack)
       this.ongoingStreamedRequests.push(abortableAsyncIterator)
       return abortableAsyncIterator
     }

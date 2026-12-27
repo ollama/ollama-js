@@ -298,8 +298,9 @@ export const del = async (
  */
 export const parseJSON = async function* <T = unknown>(
   itr: ReadableStream<Uint8Array>,
+  onDecodeError?: () => void,
 ): AsyncGenerator<T> {
-  const decoder = new TextDecoder('utf-8')
+  const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''
 
   const reader = itr.getReader()
@@ -307,12 +308,23 @@ export const parseJSON = async function* <T = unknown>(
   while (true) {
     const { done, value: chunk } = await reader.read()
 
+    try {
+      // Flush pending multibyte sequences on the final read.
+      buffer += decoder.decode(chunk, { stream: !done })
+    } catch (error) {
+      // A replacement character could silently change a tool argument.
+      if (!done) {
+        void reader.cancel(error).catch(() => undefined)
+      }
+      reader.releaseLock()
+      onDecodeError?.()
+      throw error
+    }
+
     if (done) {
       reader.releaseLock()
       break
     }
-
-    buffer += decoder.decode(chunk, { stream: true })
 
     const parts = buffer.split('\n')
 
@@ -326,9 +338,6 @@ export const parseJSON = async function* <T = unknown>(
       }
     }
   }
-
-  // Flush any remaining bytes from incomplete multibyte sequences
-  buffer += decoder.decode()
 
   for (const part of buffer.split('\n').filter((p) => p !== '')) {
     try {
