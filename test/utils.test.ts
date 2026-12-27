@@ -82,6 +82,19 @@ describe('get Function Header Tests', () => {
 });
 
 describe('parseJSON UTF-8 multibyte character handling', () => {
+  it('cancels the reader and releases the lock on malformed UTF-8', async () => {
+    const cancel = vi.fn()
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(0xff))
+      },
+      cancel,
+    })
+    await expect(parseJSON(stream).next()).rejects.toThrow(TypeError)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(stream.locked).toBe(false)
+  })
+
   it('should correctly decode multibyte UTF-8 characters split across chunk boundaries', async () => {
     const encoder = new TextEncoder()
 

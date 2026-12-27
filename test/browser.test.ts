@@ -142,3 +142,27 @@ describe('Ollama image generation request fields', () => {
     expect(response.done).toBe(false)
   })
 })
+
+describe('streaming tool arguments', () => {
+  async function readToolArgument(bytes: number[]) {
+    const encoder = new TextEncoder()
+    const body = new Uint8Array([
+      ...encoder.encode('{"message":{"role":"assistant","tool_calls":[{"function":{"name":"find","arguments":{"q":"'),
+      ...bytes,
+      ...encoder.encode('"}}}]},"done":true}\n'),
+    ])
+    const client = new Ollama({ fetch: async () => new Response(body) })
+    const stream = await client.chat({ model: 'dummy', messages: [], stream: true })
+    for await (const part of stream) {
+      return part.message.tool_calls?.[0].function.arguments.q
+    }
+  }
+
+  it('rejects invalid UTF-8 instead of yielding a mutated tool argument', async () => {
+    await expect(readToolArgument([0xc3])).rejects.toThrow(TypeError)
+  })
+
+  it('preserves a replacement character actually emitted by the model', async () => {
+    await expect(readToolArgument([0xef, 0xbf, 0xbd])).resolves.toBe('\uFFFD')
+  })
+})

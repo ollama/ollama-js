@@ -299,7 +299,7 @@ export const del = async (
 export const parseJSON = async function* <T = unknown>(
   itr: ReadableStream<Uint8Array>,
 ): AsyncGenerator<T> {
-  const decoder = new TextDecoder('utf-8')
+  const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''
 
   const reader = itr.getReader()
@@ -312,7 +312,14 @@ export const parseJSON = async function* <T = unknown>(
       break
     }
 
-    buffer += decoder.decode(chunk, { stream: true })
+    try {
+      buffer += decoder.decode(chunk, { stream: true })
+    } catch (error) {
+      // A replacement character could silently change a tool argument.
+      void reader.cancel(error).catch(() => undefined)
+      reader.releaseLock()
+      throw error
+    }
 
     const parts = buffer.split('\n')
 
