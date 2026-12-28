@@ -339,6 +339,16 @@ export const parseJSON = async function* <T = unknown>(
   }
 }
 /**
+ * Removes a `data:<mime>;base64,` prefix so data URIs are sent as plain base64.
+ * @param image {string} - A base64 string, optionally in data URI form
+ * @returns {string} - The base64 payload
+ */
+export const stripDataUriPrefix = (image: string): string => {
+  const match = /^data:[^,]*;base64,/i.exec(image)
+  return match ? image.slice(match[0].length) : image
+}
+
+/**
  * Formats the host string to include the protocol and port.
  * @param host {string} - The host string to format
  * @returns {string} - The formatted host string

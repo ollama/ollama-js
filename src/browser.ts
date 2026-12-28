@@ -126,8 +126,8 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
     }
     return btoa(byteString);
   }
-  // the string may be base64 encoded
-  return image;
+  // the string may be base64 encoded, optionally as a data URI
+  return utils.stripDataUriPrefix(image);
 }
 
   generate(
