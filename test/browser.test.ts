@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi } from 'vitest'
 import { Ollama } from '../src/browser'
 import type { ChatResponse, GenerateResponse } from '../src/interfaces'
@@ -140,5 +141,55 @@ describe('Ollama image generation request fields', () => {
     expect(response.completed).toBe(5)
     expect(response.total).toBe(20)
     expect(response.done).toBe(false)
+  })
+})
+
+describe('package browser entry resolution', () => {
+  const pkg = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  )
+
+  it('routes root browser exports to the browser bundle ahead of Node defaults', () => {
+    const rootExport = pkg.exports['.']
+    const keys = Object.keys(rootExport)
+
+    expect(rootExport.browser).toEqual({
+      types: './dist/browser.d.ts',
+      import: './dist/browser.mjs',
+      require: './dist/browser.cjs',
+    })
+    expect(keys.indexOf('browser')).toBeLessThan(keys.indexOf('import'))
+    expect(keys.indexOf('browser')).toBeLessThan(keys.indexOf('require'))
+    expect(rootExport.import).toBe('./dist/index.mjs')
+    expect(rootExport.require).toBe('./dist/index.cjs')
+    expect(rootExport.types).toBe('./dist/index.d.ts')
+    expect(pkg.exports['./browser']).toEqual({
+      types: './dist/browser.d.ts',
+      import: './dist/browser.mjs',
+      require: './dist/browser.cjs',
+    })
+  })
+
+  it('remaps main and module entries to browser bundles in the browser field', () => {
+    expect(pkg.browser).toEqual({
+      './dist/index.cjs': './dist/browser.cjs',
+      './dist/index.mjs': './dist/browser.mjs',
+    })
+  })
+
+  it('keeps browser entry source files free of Node built-in imports', () => {
+    const browserFiles = [
+      '../src/browser.ts',
+      '../src/utils.ts',
+      '../src/constant.ts',
+      '../src/version.ts',
+    ]
+
+    for (const file of browserFiles) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(source, file).not.toMatch(
+        /(?:from\s+|require\s*\(\s*)['"](?:node:[^'"]+|fs|path|crypto|os)['"]/,
+      )
+    }
   })
 })

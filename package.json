@@ -5,16 +5,25 @@
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
+  "browser": {
+    "./dist/index.cjs": "./dist/browser.cjs",
+    "./dist/index.mjs": "./dist/browser.mjs"
+  },
   "exports": {
     ".": {
-      "require": "./dist/index.cjs",
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.mjs",
+        "require": "./dist/browser.cjs"
+      },
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
-      "types": "./dist/index.d.ts"
+      "require": "./dist/index.cjs"
     },
     "./browser": {
-      "require": "./dist/browser.cjs",
+      "types": "./dist/browser.d.ts",
       "import": "./dist/browser.mjs",
-      "types": "./dist/browser.d.ts"
+      "require": "./dist/browser.cjs"
     },
     "./*": "./*"
   },
