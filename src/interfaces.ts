@@ -264,6 +264,7 @@ export interface ModelResponse {
   details: ModelDetails
   expires_at: Date
   size_vram: number
+  runner?: string
 }
 
 export interface ModelDetails {
