@@ -294,18 +294,28 @@ export const del = async (
 /**
  * Parses a ReadableStream of Uint8Array into JSON objects.
  * @param itr {ReadableStream<Uint8Array>} - The stream to parse
+ * @param signal {AbortSignal} - The request's cancellation signal
  * @returns {AsyncGenerator<T>} - The parsed JSON objects
  */
 export const parseJSON = async function* <T = unknown>(
   itr: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
 ): AsyncGenerator<T> {
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
 
   const reader = itr.getReader()
+  const checkAborted = () => {
+    if (signal?.aborted) {
+      reader.releaseLock()
+      throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+    }
+  }
 
+  checkAborted()
   while (true) {
     const { done, value: chunk } = await reader.read()
+    checkAborted()
 
     if (done) {
       reader.releaseLock()
@@ -324,6 +334,9 @@ export const parseJSON = async function* <T = unknown>(
       } catch (error) {
         console.warn('invalid json: ', part)
       }
+
+      // Aborting fetch cannot discard lines already decoded from the same chunk.
+      checkAborted()
     }
   }
 
