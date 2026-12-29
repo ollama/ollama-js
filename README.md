@@ -269,6 +269,21 @@ ollama.embed(request)
   - `options` `<Options>`: (Optional) Options to configure the runtime.
 - Returns: `<EmbedResponse>`
 
+For a single input, take the first vector from the returned array. For a batch, the vectors follow the input order.
+
+```javascript
+const { embeddings } = await ollama.embed({ model: 'embeddinggemma', input: 'The sky is blue.' })
+const vector = embeddings[0]
+```
+
+#### Migrating from `ollama.embeddings()`
+
+The legacy `ollama.embeddings({ model, prompt })` calls `/api/embeddings` and returns a single `embedding`.
+Use `ollama.embed({ model, input: prompt })` for new code. The [`/api/embed` endpoint](https://docs.ollama.com/api/embed)
+normalizes vectors to unit length, while the legacy endpoint returns the model's vector without this normalization.
+This can change the values even for the same model and text. If you compare vectors using a dot product, normalize
+any previously stored vectors before mixing them with the new ones.
+
 ### web search
 - Web search capability requires an Ollama account. [Sign up on ollama.com](https://ollama.com/signup) 
 - Create an API key by visiting https://ollama.com/settings/keys
