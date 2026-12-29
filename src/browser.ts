@@ -90,7 +90,7 @@ export class Ollama {
         throw new Error('Missing body')
       }
 
-      const itr = parseJSON<T | ErrorResponse>(response.body)
+      const itr = parseJSON<T | ErrorResponse>(response.body, abortController.signal)
       const abortableAsyncIterator = new AbortableAsyncIterator(
         abortController,
         itr,

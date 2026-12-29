@@ -11,6 +11,54 @@ describe('AbortableAsyncIterator type export', () => {
   })
 })
 
+describe('Ollama streaming cancellation', () => {
+  async function chat(body: string) {
+    const response = new Response(body)
+    const client = new Ollama({ fetch: async () => response })
+    const stream = await client.chat({ model: 'dummy', stream: true })
+    return { client, stream, response, iterator: stream[Symbol.asyncIterator]() }
+  }
+
+  it.each(['', '\n'])('honors abort before iteration with suffix %j', async (suffix) => {
+    const { stream, iterator, response } = await chat('{"done":true}' + suffix)
+    stream.abort()
+
+    await expect(iterator.next()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(response.body?.locked).toBe(false)
+  })
+
+  it('honors abort while a read is pending', async () => {
+    const { client, iterator, response } = await chat('{"done":true}\n')
+    const pending = iterator.next()
+    client.abort()
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(response.body?.locked).toBe(false)
+  })
+
+  it.each(['client', 'stream'])(
+    'stops buffered calls after %s.abort()',
+    async (target) => {
+      const first = { done: false, message: { role: 'assistant', content: 'Checking' } }
+      const call = { function: { name: 'weather', arguments: { city: 'Rome' } } }
+      const events = [
+        first,
+        { done: false, message: { role: 'assistant', content: '', tool_calls: [call] } },
+        { done: true },
+      ]
+      const body = events.map((event) => JSON.stringify(event) + '\n').join('')
+      const { client, stream, iterator, response } = await chat(body)
+      expect(await iterator.next()).toEqual({ done: false, value: first })
+
+      const source = target === 'client' ? client : stream
+      source.abort()
+
+      await expect(iterator.next()).rejects.toMatchObject({ name: 'AbortError' })
+      expect(response.body?.locked).toBe(false)
+    },
+  )
+})
+
 describe('Ollama logprob request fields', () => {
   it('forwards logprob settings in generate requests', async () => {
     const client = new Ollama()
