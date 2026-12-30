@@ -382,7 +382,19 @@ export const formatHost = (host: string): string => {
     auth += '@'
   }
 
-  let formattedHost = `${url.protocol}//${auth}${url.hostname}:${port}${url.pathname}`
+  // An unspecified address (0.0.0.0 or [::]) is a bind address, not an
+  // address a client can connect to: browsers refuse to fetch it and some
+  // platforms reject it as a destination. It means the server listens on
+  // every interface, so connect to the matching loopback address instead,
+  // the same way a port-only host above resolves to 127.0.0.1.
+  let hostname = url.hostname
+  if (hostname === '0.0.0.0') {
+    hostname = '127.0.0.1'
+  } else if (hostname === '[::]') {
+    hostname = '[::1]'
+  }
+
+  let formattedHost = `${url.protocol}//${auth}${hostname}:${port}${url.pathname}`
   // remove trailing slashes
   if (formattedHost.endsWith('/')) {
     formattedHost = formattedHost.slice(0, -1)
