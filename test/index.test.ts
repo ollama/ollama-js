@@ -91,4 +91,40 @@ describe('formatHost Function Tests', () => {
   it('should preserve basic auth and remove trailing slash', () => {
     expect(formatHost('http://john:doe@site.com:3000/')).toBe('http://john:doe@site.com:3000')
   })
+
+  // Unspecified addresses are bind addresses, not connectable destinations,
+  // so they resolve to the matching loopback address.
+  it('should map the unspecified IPv4 address to loopback', () => {
+    expect(formatHost('0.0.0.0')).toBe('http://127.0.0.1:11434')
+  })
+
+  it('should map the unspecified IPv4 address with a port to loopback', () => {
+    expect(formatHost('0.0.0.0:56789')).toBe('http://127.0.0.1:56789')
+  })
+
+  it('should map the unspecified IPv4 address in a URL to loopback', () => {
+    expect(formatHost('http://0.0.0.0:56789')).toBe('http://127.0.0.1:56789')
+  })
+
+  it('should keep the path when mapping the unspecified IPv4 address', () => {
+    expect(formatHost('http://0.0.0.0:56789/ollama')).toBe('http://127.0.0.1:56789/ollama')
+  })
+
+  it('should keep basic auth when mapping the unspecified IPv4 address', () => {
+    expect(formatHost('http://user:pass@0.0.0.0:56789')).toBe(
+      'http://user:pass@127.0.0.1:56789',
+    )
+  })
+
+  it('should map the unspecified IPv6 address to loopback', () => {
+    expect(formatHost('[::]')).toBe('http://[::1]:11434')
+  })
+
+  it('should map the unspecified IPv6 address with a port to loopback', () => {
+    expect(formatHost('[::]:56789')).toBe('http://[::1]:56789')
+  })
+
+  it('should map the unspecified IPv6 address in an HTTPS URL to loopback', () => {
+    expect(formatHost('https://[::]')).toBe('https://[::1]:443')
+  })
 })
