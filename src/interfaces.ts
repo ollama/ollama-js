@@ -88,26 +88,31 @@ export interface ToolCall {
   };
 }
 
+/** JSON Schema for a tool's arguments and their nested properties. */
+export interface ToolParameterSchema {
+  type?: string | string[]
+  description?: string
+  properties?: Record<string, ToolParameterSchema>
+  required?: string[]
+  items?: ToolParameterSchema | ToolParameterSchema[] | boolean
+  additionalProperties?: boolean | ToolParameterSchema
+  $defs?: Record<string, ToolParameterSchema>
+  $ref?: string
+  anyOf?: ToolParameterSchema[]
+  oneOf?: ToolParameterSchema[]
+  allOf?: ToolParameterSchema[]
+  enum?: any[]
+  // Preserve provider-specific keywords and constraints such as minimum and format.
+  [keyword: string]: unknown
+}
+
 export interface Tool {
   type: string;
   function: {
     name?: string;
     description?: string;
     type?: string;
-    parameters?: {
-      type?: string;
-      $defs?: any;
-      items?: any;
-      required?: string[];
-      properties?: {
-        [key: string]: {
-          type?: string | string[];
-          items?: any;
-          description?: string;
-          enum?: any[];
-        };
-      };
-    };
+    parameters?: ToolParameterSchema;
   };
 }
 
