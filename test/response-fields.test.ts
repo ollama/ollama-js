@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { Ollama as BrowserOllama } from '../src/browser'
 import { Ollama } from '../src/index'
+import type { ChatRequest, EmbedRequest, GenerateRequest } from '../src/index'
 
 const model = 'example'
 const cases = {
@@ -92,7 +93,10 @@ type Spec = {
     string,
     Record<
       string,
-      { responses: { '200': { content: Record<string, { schema: Schema }> } } }
+      {
+        requestBody?: { content: Record<string, { schema: Schema }> }
+        responses: { '200': { content: Record<string, { schema: Schema }> } }
+      }
     >
   >
 }
@@ -128,7 +132,7 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
     typeof schema.additionalProperties === 'object'
   ) {
     throw new Error(
-      `Add a response sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
+      `Add a sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
     )
   }
   if (schema.enum) {
@@ -159,6 +163,11 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
     return
   }
   if (schema.type === 'object') {
+    // The tool parameters object is itself a JSON Schema.
+    if (fieldName(path) === 'tools[].function.parameters') {
+      yield { path, value: { type: 'object', properties: {} } }
+      return
+    }
     const value: Json =
       fieldName(path) === 'details'
         ? {
@@ -176,7 +185,7 @@ function* samples(spec: Spec, schema: Schema, path: Path = []): Generator<Sample
   const type = schema.type
   if (!type || !Object.prototype.hasOwnProperty.call(scalars, type)) {
     throw new Error(
-      `Add a response sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
+      `Add a sample for ${fieldName(path)}: ${JSON.stringify(schema)}`,
     )
   }
   const key = path[path.length - 1]
@@ -222,15 +231,15 @@ it('samples nullable objects and their nested union fields', () => {
   ])
 })
 
-function checkResponseTypes(
-  checks: { name: Case; sample: Sample }[],
-  responseTypes = "import type { ResponseTypes } from './response-fields.test'",
+function checkFieldTypes<K extends string>(
+  checks: { name: K; sample: Sample }[],
+  types: string,
 ) {
   const fileName = fileURLToPath(
     new URL('./response-fields.generated.ts', import.meta.url),
   )
   const declarations = [
-    responseTypes,
+    types,
     'type At<T, P> = P extends [infer K, ...infer Rest] ? At<Step<NonNullable<T>, K>, Rest> : Exclude<T, undefined>',
     'type Step<T, K> = K extends number ? T extends readonly (infer Item)[] ? Item : never : K extends keyof T ? T[K] : never',
     'declare function check<T>(value: T): void',
@@ -242,7 +251,7 @@ function checkResponseTypes(
     const argument = scalarType
       ? `${JSON.stringify(value)} as ${scalarType}`
       : JSON.stringify(value)
-    return `check<At<ResponseTypes[${JSON.stringify(name)}], [${keys.join(', ')}]>>(${argument})`
+    return `check<At<Fields[${JSON.stringify(name)}], [${keys.join(', ')}]>>(${argument})`
   })
   const configPath = fileURLToPath(new URL('../tsconfig.json', import.meta.url))
   const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile)
@@ -271,7 +280,7 @@ function checkResponseTypes(
     normalize(file) === fileName ? source : getSourceFile(file, ...args)
   const program = ts.createProgram([fileName], options, host)
   const checker = program.getTypeChecker()
-  const gaps: Partial<Record<Case, Record<string, string>>> = {}
+  const gaps: Partial<Record<K, Record<string, string>>> = {}
   for (const diagnostic of ts.getPreEmitDiagnostics(program)) {
     const line =
       diagnostic.file === source && diagnostic.start !== undefined
@@ -295,6 +304,33 @@ function checkResponseTypes(
   return gaps
 }
 
+export type RequestTypes = {
+  chat: ChatRequest
+  generate: GenerateRequest
+  embed: EmbedRequest
+}
+
+type RequestName = keyof RequestTypes
+const requests = {
+  chat: (client, fields) => client.chat({ model, messages: [], ...fields }),
+  generate: (client, fields) => client.generate({ model, prompt: '', ...fields }),
+  embed: (client, fields) => client.embed({ model, input: 'text', ...fields }),
+} satisfies Record<RequestName, (client: BrowserOllama, fields: object) => Promise<unknown>>
+
+function requestSchema(spec: Spec, name: RequestName): Schema {
+  const operation = spec.paths[`/api/${name}`].post
+  const schema = operation.requestBody?.content['application/json']?.schema
+  if (!schema) throw new Error(`Missing JSON request schema for ${name}`)
+  return schema
+}
+
+function payloadFor({ path, value }: Sample) {
+  return path.reduceRight<Json>(
+    (child, key) => (typeof key === 'number' ? [child] : { [key]: child }),
+    value,
+  )
+}
+
 const specPath = process.env.OLLAMA_OPENAPI_SPEC
 if (process.env.CI && !specPath) {
   throw new Error(
@@ -302,8 +338,9 @@ if (process.env.CI && !specPath) {
   )
 }
 
+const spec: Spec = specPath && parse(readFileSync(specPath, 'utf8'))
+
 describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
-  const spec: Spec = specPath && parse(readFileSync(specPath, 'utf8'))
   const names = Object.keys(cases) as Case[]
 
   describe.each([
@@ -314,13 +351,11 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
       const { route, method, call } = cases[name]
       const contentType = mediaType(name)
       const stream = contentType === 'application/x-ndjson'
-      for (const { path, value } of samples(spec, responseSchema(spec, name))) {
+      for (const sample of samples(spec, responseSchema(spec, name))) {
+        const { path, value } = sample
         const field = fieldName(path)
         const part = field === 'done' && value === false ? 0 : 1
-        const payload = path.reduceRight<Json>(
-          (child, key) => (typeof key === 'number' ? [child] : { [key]: child }),
-          value,
-        )
+        const payload = payloadFor(sample)
         const events =
           part === 0
             ? [payload, { done: true }]
@@ -357,7 +392,8 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
     const checks = names.flatMap((name) =>
       [...samples(spec, responseSchema(spec, name))].map((sample) => ({ name, sample })),
     )
-    expect(checkResponseTypes(checks)).toEqual(knownTypeGaps)
+    const types = "import type { ResponseTypes as Fields } from './response-fields.test'"
+    expect(checkFieldTypes(checks, types)).toEqual(knownTypeGaps)
   }, 15_000)
 
   it('reports missing and mistyped declarations', () => {
@@ -365,12 +401,60 @@ describe.skipIf(!specPath)('pinned OpenAPI response fields', () => {
       { name: 'list', sample: { path: ['models', 0, 'example_new_metric'], value: 37 } },
       { name: 'generate stream', sample: { path: ['example_new_metric'], value: 37 } },
       { name: 'generate stream', sample: { path: ['eval_count'], value: 'sample' } },
-    ] satisfies Parameters<typeof checkResponseTypes>[0]
+    ] satisfies Parameters<typeof checkFieldTypes>[0]
     const responseTypes =
-      'type ResponseTypes = { list: { models: { name: string }[] }; "generate stream": { eval_count: number } }'
-    expect(checkResponseTypes(checks, responseTypes)).toEqual({
+      'type Fields = { list: { models: { name: string }[] }; "generate stream": { eval_count: number } }'
+    expect(checkFieldTypes(checks, responseTypes)).toEqual({
       list: { 'models[].example_new_metric': 'missing' },
       'generate stream': { example_new_metric: 'missing', eval_count: 'number' },
+    })
+  }, 15_000)
+})
+
+describe.skipIf(!specPath)('pinned OpenAPI request fields', () => {
+  const names = Object.keys(requests) as RequestName[]
+
+  describe.each([
+    ['Node', Ollama],
+    ['browser', BrowserOllama],
+  ] as const)('%s client', (_, Client) => {
+    it.each(names)('forwards documented fields to %s', async (name) => {
+      for (const sample of samples(spec, requestSchema(spec, name))) {
+        const { path, value } = sample
+        const field = fieldName(path)
+        const payload = payloadFor(sample)
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          throw new Error(`Expected a JSON object at the root of ${name}`)
+        }
+        let sent: unknown
+        const client = new Client({
+          host: 'http://ollama.test',
+          fetch: async (url, init) => {
+            expect(new URL(String(url)).pathname).toBe(`/api/${name}`)
+            expect(init?.method).toBe('POST')
+            sent = JSON.parse(String(init?.body))
+            return new Response('{"done":true}\n')
+          },
+        })
+        await requests[name](client, payload)
+        expect.soft(sent, field).toHaveProperty(path, value)
+        // stream=true leaves an unread iterator registered on the client.
+        client.abort()
+      }
+    })
+  })
+
+  it('accepts documented fields in the public TypeScript request types', () => {
+    const checks = names.flatMap((name) =>
+      [...samples(spec, requestSchema(spec, name))].map((sample) => ({ name, sample })),
+    )
+    const types = "import type { RequestTypes as Fields } from './response-fields.test'"
+    // The pinned spec also permits a single stop string and explicit null for think.
+    const options = { 'options.stop': 'string[]' }
+    expect(checkFieldTypes(checks, types)).toEqual({
+      chat: { ...options, think: 'string | boolean' },
+      generate: { ...options, think: 'string | boolean' },
+      embed: options,
     })
   }, 15_000)
 })
