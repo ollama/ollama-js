@@ -366,7 +366,7 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
    * @throws {Error} - If the request is invalid or the server returns an error
    */
   async webSearch(request: WebSearchRequest): Promise<WebSearchResponse> {
-    if (!request.query || request.query.length === 0) {
+    if (!request?.query?.trim()) {
       throw new Error('Query is required')
     }
     const response = await utils.post(this.fetch, `https://ollama.com/api/web_search`, { ...request }, {
@@ -382,8 +382,17 @@ async encodeImage(image: Uint8Array | string): Promise<string> {
    * @throws {Error} - If the request is invalid or the server returns an error
    */
   async webFetch(request: WebFetchRequest): Promise<WebFetchResponse> {
-    if (!request.url || request.url.length === 0) {
+    if (!request?.url?.trim()) {
       throw new Error('URL is required')
+    }
+    let parsedUrl: URL
+    try {
+      parsedUrl = new URL(request.url.trim())
+    } catch {
+      throw new Error('URL must be a valid http or https URL')
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw new Error('URL must be a valid http or https URL')
     }
     const response = await utils.post(this.fetch, `https://ollama.com/api/web_fetch`, { ...request }, { headers: this.config.headers })
     return (await response.json()) as WebFetchResponse
