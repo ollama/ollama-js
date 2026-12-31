@@ -142,3 +142,55 @@ describe('Ollama image generation request fields', () => {
     expect(response.done).toBe(false)
   })
 })
+
+describe('Ollama web search and web fetch input validation', () => {
+  it('rejects a blank web search query without calling fetch', async () => {
+    const fetch = vi.fn()
+    const client = new Ollama({ fetch })
+
+    await expect(client.webSearch({ query: '   ' })).rejects.toThrow('Query is required')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('rejects a blank web fetch URL without calling fetch', async () => {
+    const fetch = vi.fn()
+    const client = new Ollama({ fetch })
+
+    await expect(client.webFetch({ url: '   ' })).rejects.toThrow('URL is required')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['not a url', 'example.com/page', 'ftp://example.com/file'])(
+    'rejects invalid web fetch URL %s without calling fetch',
+    async (url) => {
+      const fetch = vi.fn()
+      const client = new Ollama({ fetch })
+
+      await expect(client.webFetch({ url })).rejects.toThrow(
+        'URL must be a valid http or https URL',
+      )
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  it('still sends a valid web search query', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ results: [] })))
+    const client = new Ollama({ fetch })
+
+    await expect(client.webSearch({ query: 'ollama' })).resolves.toEqual({ results: [] })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ query: 'ollama' })
+  })
+
+  it('still sends a valid web fetch URL', async () => {
+    const page = { title: 'Example', url: 'https://example.com', content: '', links: [] }
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(page)))
+    const client = new Ollama({ fetch })
+
+    await expect(client.webFetch({ url: 'https://example.com' })).resolves.toEqual(page)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ url: 'https://example.com' })
+  })
+})
